@@ -1,0 +1,2412 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مسار | نظام إدارة مشرفي المبيعات ومندوبي التوزيع</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Tajawal & Cairo -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Leaflet.js CSS for Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet.js JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Tajawal', 'Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#0f2744',
+                            900: '#0a192f',
+                            950: '#060f1d',
+                        },
+                        brand: {
+                            blue: '#1d4ed8',
+                            green: '#059669',
+                            red: '#dc2626',
+                            amber: '#d97706',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Tajawal', 'Cairo', sans-serif;
+            background-color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Map container */
+        #map {
+            height: 460px;
+            width: 100%;
+            border-radius: 1rem;
+            z-index: 1;
+        }
+        .leaflet-popup-content-wrapper {
+            font-family: 'Tajawal', sans-serif;
+            text-align: right;
+            border-radius: 12px;
+        }
+
+        /* Toggle Switch */
+        .toggle-checkbox:checked {
+            right: auto;
+            left: 0;
+            border-color: #059669;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #059669;
+        }
+
+        /* Phone Mockup Frame */
+        .phone-frame {
+            box-shadow: 0 25px 50px -12px rgba(15, 39, 68, 0.25), 0 0 0 10px #0f2744, 0 0 0 12px #334155;
+            border-radius: 2.5rem;
+        }
+
+        /* Pulse animation for alerts */
+        @keyframes softPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.08); opacity: 0.85; }
+        }
+        .pulse-marker {
+            animation: softPulse 1.6s infinite;
+        }
+        /* Smooth tab transitions */
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Top Global Bar (Switch between Supervisor Dashboard & Rep Mobile App) -->
+    <header class="bg-navy-900 text-white shadow-lg sticky top-0 z-50 border-b border-slate-700/60">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row items-center justify-between py-3 gap-3">
+                <!-- Brand -->
+                <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center shadow-md">
+                            <i class="fa-solid fa-route text-white text-lg"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-extrabold text-lg leading-tight tracking-tight">مسار للتوزيع الميداني</h1>
+                            <p class="text-xs text-slate-300">إدارة المشرفين (2) والمندوبين (6) — النطاق الجغرافي والصلاحيات</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Mode Switcher -->
+                <div class="flex items-center bg-navy-800 p-1 rounded-xl border border-slate-700 w-full sm:w-auto">
+                    <button id="btnModeSupervisor" onclick="switchMode('supervisor')" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all bg-blue-600 text-white shadow">
+                        <i class="fa-solid fa-desktop"></i>
+                        <span>لوحة تحكم المشرف</span>
+                    </button>
+                    <button id="btnModeRep" onclick="switchMode('rep')" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all text-slate-300 hover:text-white">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                        <span>واجهة المندوب (تجربة الهاتف)</span>
+                    </button>
+                </div>
+
+                <!-- Live Alerts Indicator -->
+                <div class="hidden md:flex items-center gap-3">
+                    <span id="currentUserBadge" class="bg-navy-800 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold">
+                        <i class="fa-solid fa-user-shield text-emerald-400 ml-1"></i>
+                        <span id="currentUserLabel">زائر</span>
+                    </span>
+                    <button onclick="switchMode('supervisor'); switchSupervisorTab('alerts');" class="relative flex items-center gap-2 bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-200 px-3 py-1.5 rounded-xl text-xs font-bold transition">
+                        <i class="fa-solid fa-shield-halved text-red-400"></i>
+                        <span>تنبيهات النطاق:</span>
+                        <span id="topAlertCount" class="bg-red-600 text-white px-2 py-0.5 rounded-full text-xs">1</span>
+                    </button>
+                    <button onclick="openLoginGate()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>تبديل / خروج</span>
+                    </button>
+                    <button onclick="reloadAppState()" class="bg-blue-700 hover:bg-blue-600 border border-blue-500 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5" title="إعادة تحميل البيانات والحالة">
+                        <i class="fa-solid fa-rotate-right"></i>
+                        <span>إعادة التحميل</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Custom Toast / Notification Banner -->
+    <div id="toastContainer" class="fixed bottom-5 left-5 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Role-Based Login Gate Modal (Supervisors & 6 Representatives) -->
+    <div id="loginModal" class="fixed inset-0 z-[1100] bg-navy-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg p-6 space-y-5 fade-in text-right my-auto">
+            <div class="text-center">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-emerald-600 text-white flex items-center justify-center text-2xl mx-auto mb-3 shadow">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <h2 class="text-xl font-extrabold text-navy-900">بوابة تسجيل الدخول — نظام مسار</h2>
+                <p class="text-xs text-slate-500 mt-1">سجّل دخولك كمشرف (2) أو مندوب توزيع (6) للوصول إلى صلاحياتك ونطاقك الجغرافي</p>
+            </div>
+
+            <!-- Gate Tabs -->
+            <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-2xl">
+                <button type="button" id="gateTabSupervisor" onclick="switchGateTab('supervisor')" class="py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow transition">
+                    <i class="fa-solid fa-user-tie ml-1"></i> دخول المشرفين
+                </button>
+                <button type="button" id="gateTabRep" onclick="switchGateTab('rep')" class="py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition">
+                    <i class="fa-solid fa-id-badge ml-1"></i> دخول المندوبين (6)
+                </button>
+            </div>
+
+            <!-- Credentials Form -->
+            <form onsubmit="handlePortalLogin(event)" class="space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">اسم المستخدم</label>
+                        <input type="text" id="loginUsername" required placeholder="مثال: admin أو sup.north" autocomplete="username" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600" dir="ltr">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">كلمة المرور</label>
+                        <input type="password" id="loginPassword" required placeholder="••••" autocomplete="current-password" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600" dir="ltr">
+                    </div>
+                </div>
+
+                <div id="loginErrorMsg" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3 py-2 rounded-xl"></div>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>تسجيل الدخول إلى النظام</span>
+                </button>
+            </form>
+
+            <!-- Quick Demo Fill Hint -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                <span><i class="fa-solid fa-key text-amber-500 ml-1"></i>كلمة المرور الافتراضية للتجربة: <strong class="font-mono text-navy-900">1234</strong></span>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="reloadAppState()" class="text-navy-900 font-bold hover:underline">إعادة التحميل</button>
+                    <button type="button" onclick="restoreDefaultSeedData()" class="text-blue-700 font-bold hover:underline">استعادة البيانات الافتراضية</button>
+                    <button type="button" onclick="resetDemoData()" class="text-red-600 font-bold hover:underline">إعادة ضبط البيانات</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SUPERVISOR DASHBOARD VIEW                                           -->
+    <!-- =================================================================== -->
+    <main id="supervisorView" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="flex flex-col lg:flex-row gap-6">
+            <!-- Sidebar -->
+            <aside class="lg:w-64 shrink-0 space-y-4">
+                <div class="bg-navy-900 text-white rounded-2xl p-3 shadow-md flex lg:flex-col gap-1.5 overflow-x-auto">
+                    <button id="tab-dashboard" onclick="switchSupervisorTab('dashboard')" class="sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap bg-blue-600 text-white shadow">
+                        <span><i class="fa-solid fa-map-location-dot ml-2"></i>الخريطة والمتابعة</span>
+                    </button>
+                    <button id="tab-permissions" onclick="switchSupervisorTab('permissions')" class="sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap text-slate-300 hover:bg-navy-800 hover:text-white">
+                        <span><i class="fa-solid fa-user-lock ml-2"></i>الصلاحيات والنطاق</span>
+                    </button>
+                    <button id="tab-reports" onclick="switchSupervisorTab('reports')" class="sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap text-slate-300 hover:bg-navy-800 hover:text-white">
+                        <span><i class="fa-solid fa-file-invoice-dollar ml-2"></i>التقارير اليومية</span>
+                    </button>
+                    <button id="tab-alerts" onclick="switchSupervisorTab('alerts')" class="sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap text-slate-300 hover:bg-navy-800 hover:text-white">
+                        <span><i class="fa-solid fa-bell ml-2"></i>سجل التنبيهات</span>
+                        <span id="sidebarAlertBadge" class="bg-red-600 text-white text-xs px-2 py-0.5 rounded-full">1</span>
+                    </button>
+                    <button id="tab-team" onclick="switchSupervisorTab('team')" class="sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap text-slate-300 hover:bg-navy-800 hover:text-white">
+                        <span><i class="fa-solid fa-users-gear ml-2"></i>إدارة الفريق</span>
+                        <span class="bg-blue-500/25 text-blue-200 text-[10px] px-2 py-0.5 rounded-full">إضافة/حذف</span>
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-navy-900">تاريخ اليوم</span>
+                        <span id="todayDateLabel" class="text-xs font-bold text-slate-500"></span>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">نطاق المشرف</label>
+                        <select id="activeSupervisorFilter" onchange="applySupervisorFilter()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-navy-900">
+                            <option value="all">جميع المناطق (المشرفان)</option>
+                            <option value="sup1">أحمد صالح — المنطقة الشمالية</option>
+                            <option value="sup2">يوسف علي — المنطقة الجنوبية</option>
+                        </select>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Content Area -->
+            <section class="flex-1 space-y-6 min-w-0">
+                <!-- KPIs -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+                        <p class="text-xs font-bold text-slate-500">إجمالي المبيعات</p>
+                        <p id="kpiTotalSales" class="text-lg font-extrabold text-navy-900 mt-1">0 ر.ي</p>
+                        <p class="text-[11px] text-slate-500 mt-1">نقد: <span id="kpiCashSales" class="font-bold text-emerald-700">0</span> | آجل: <span id="kpiCreditSales" class="font-bold text-blue-700">0</span></p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+                        <p class="text-xs font-bold text-slate-500">إجمالي التحصيل النقدي</p>
+                        <p id="kpiTotalCollection" class="text-lg font-extrabold text-emerald-700 mt-1">0</p>
+                        <p class="text-[11px] text-slate-500 mt-1">السندات: <span id="kpiReceiptsCount" class="font-bold">0 سند</span></p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+                        <p class="text-xs font-bold text-slate-500">إنجاز الزيارات</p>
+                        <p id="kpiVisits" class="text-lg font-extrabold text-blue-700 mt-1">0 / 0</p>
+                        <div class="w-full h-2 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                            <div id="kpiVisitsBar" class="h-full bg-blue-600 rounded-full transition-all" style="width:0%"></div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+                        <p class="text-xs font-bold text-slate-500">تنبيهات النطاق النشطة</p>
+                        <p id="kpiAlerts" class="text-lg font-extrabold text-red-600 mt-1">0</p>
+                        <p class="text-[11px] text-slate-500 mt-1">المصاريف: <span id="kpiExpensesTotal" class="font-bold">0 ر.ي</span> • <span id="kpiInvoicesCount">0 فاتورة</span></p>
+                    </div>
+                </div>
+
+                <!-- Tab 1: Map & Reps -->
+                <div id="content-dashboard" class="sup-content space-y-5 fade-in">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-extrabold text-sm text-navy-900"><i class="fa-solid fa-satellite-dish text-blue-600 ml-1"></i>خريطة التتبع الحي والنطاق الجغرافي</h3>
+                            <div class="flex items-center bg-slate-100 p-1 rounded-xl">
+                                <button id="mapFilter-all" onclick="setMapFilter('all')" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-navy-900 shadow-sm transition">الكل (6)</button>
+                                <button id="mapFilter-sup1" onclick="setMapFilter('sup1')" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-navy-900 transition">الشمالية (3)</button>
+                                <button id="mapFilter-sup2" onclick="setMapFilter('sup2')" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-navy-900 transition">الجنوبية (3)</button>
+                            </div>
+                        </div>
+                        <div id="map"></div>
+                    </div>
+                    <div id="repsCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+                </div>
+
+                <!-- Tab 2: Permissions -->
+                <div id="content-permissions" class="sup-content hidden space-y-4 fade-in">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-extrabold text-sm text-navy-900">إدارة صلاحيات المندوبين وقفل المناطق</h3>
+                            <p class="text-xs text-slate-500">أي تعديل هنا ينعكس فوراً على واجهة هاتف المندوب</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="bulkToggleGeofence(true)" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">تفعيل قفل الكل</button>
+                            <button onclick="bulkToggleGeofence(false)" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold">فك قفل الكل</button>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-x-auto">
+                        <table class="w-full text-xs">
+                            <thead class="bg-slate-50 text-slate-600 border-b">
+                                <tr>
+                                    <th class="p-3 text-right">المندوب</th>
+                                    <th class="p-3 text-center">قفل المنطقة</th>
+                                    <th class="p-3 text-center">خط السير فقط</th>
+                                    <th class="p-3 text-center">البيع الآجل</th>
+                                    <th class="p-3 text-center">إضافة عميل</th>
+                                    <th class="p-3 text-center">خصم/أسعار</th>
+                                    <th class="p-3 text-center">بعد الدوام</th>
+                                </tr>
+                            </thead>
+                            <tbody id="permissionsTableBody" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 3: Daily Reports -->
+                <div id="content-reports" class="sup-content hidden fade-in">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-x-auto">
+                        <table class="w-full text-xs">
+                            <thead class="bg-slate-50 text-slate-600 border-b">
+                                <tr>
+                                    <th class="p-3 text-right">المندوب</th>
+                                    <th class="p-3 text-right">المنطقة / المشرف</th>
+                                    <th class="p-3 text-center">الزيارات</th>
+                                    <th class="p-3 text-center">نقدي</th>
+                                    <th class="p-3 text-center">آجل</th>
+                                    <th class="p-3 text-center">مرتجع</th>
+                                    <th class="p-3 text-right">ملاحظات</th>
+                                    <th class="p-3 text-center">الحالة</th>
+                                    <th class="p-3 text-center">إجراء</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reportsTableBody" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 4: Alerts -->
+                <div id="content-alerts" class="sup-content hidden space-y-4 fade-in">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-sm text-navy-900">تنبيهات تجاوز النطاق والمخالفات</h3>
+                        <button onclick="clearResolvedAlerts()" class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">حذف المعالجة</button>
+                    </div>
+                    <div id="alertsListContainer" class="space-y-3"></div>
+                </div>
+
+                <!-- Tab 5: Team Management (Add / Delete Supervisors & Representatives) -->
+                <div id="content-team" class="sup-content hidden space-y-6 fade-in">
+                    <div class="bg-navy-900 text-white rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-extrabold text-sm">إدارة صلاحيات الفريق (إضافة وحذف المشرفين والمندوبين)</h3>
+                            <p class="text-xs text-slate-300 mt-0.5">يمكنك من هنا إضافة مشرف أو مندوب جديد، أو حذف أي منهما مع نقل المندوبين تلقائياً وتحديث الخريطة والدخول.</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs font-bold">
+                            <span id="teamSupCountBadge" class="bg-blue-600/30 border border-blue-400/40 px-3 py-1.5 rounded-xl">المشرفون: 2</span>
+                            <span id="teamRepCountBadge" class="bg-emerald-600/30 border border-emerald-400/40 px-3 py-1.5 rounded-xl">المندوبون: 6</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <!-- Add Supervisor Form -->
+                        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+                            <div class="flex items-center gap-2 border-b pb-3">
+                                <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+                                    <i class="fa-solid fa-user-plus"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-extrabold text-sm text-navy-900">إضافة مشرف جديد</h3>
+                                    <p class="text-[11px] text-slate-500">يُضاف تلقائياً إلى الفلترة وبوابة الدخول</p>
+                                </div>
+                            </div>
+                            <form onsubmit="addSupervisor(event)" class="space-y-3 text-xs">
+                                <div>
+                                    <label class="block font-bold text-slate-700 mb-1">اسم المشرف</label>
+                                    <input id="newSupName" type="text" required placeholder="مثال: م. عبدالرحمن مراد" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">المنطقة</label>
+                                        <select id="newSupZone" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                            <option value="north">المنطقة الشمالية</option>
+                                            <option value="south">المنطقة الجنوبية</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">اسم المستخدم</label>
+                                        <input id="newSupUsername" type="text" required placeholder="sup.east" dir="ltr" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                    </div>
+                                </div>
+                                <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold transition">
+                                    <i class="fa-solid fa-plus ml-1"></i> إضافة المشرف
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Add Representative Form -->
+                        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+                            <div class="flex items-center gap-2 border-b pb-3">
+                                <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                                    <i class="fa-solid fa-id-badge"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-extrabold text-sm text-navy-900">إضافة مندوب توزيع جديد</h3>
+                                    <p class="text-[11px] text-slate-500">يظهر فوراً على الخريطة، الصلاحيات، وهاتف المندوب</p>
+                                </div>
+                            </div>
+                            <form onsubmit="addRepresentative(event)" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">اسم المندوب</label>
+                                        <input id="newRepName" type="text" required placeholder="مثال: علي الزبيدي" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">المشرف المسؤول</label>
+                                        <select id="newRepSupervisor" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold"></select>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">المنطقة</label>
+                                        <select id="newRepZone" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                            <option value="north">شمالية</option>
+                                            <option value="south">جنوبية</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">هدف الزيارات</label>
+                                        <input id="newRepTarget" type="number" min="1" value="10" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold text-slate-700 mb-1">اسم المستخدم</label>
+                                        <input id="newRepUsername" type="text" required placeholder="rep.ali" dir="ltr" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                    </div>
+                                </div>
+                                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition">
+                                    <i class="fa-solid fa-plus ml-1"></i> إضافة المندوب
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Supervisors List -->
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h4 class="font-extrabold text-sm text-navy-900">المشرفون الحاليون</h4>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="exportMasarJSON()" class="px-3 py-1.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition">
+                                    <i class="fa-solid fa-file-export ml-1"></i> تصدير JSON
+                                </button>
+                                <label class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer">
+                                    <i class="fa-solid fa-file-import ml-1"></i> استيراد (دمج) JSON
+                                    <input type="file" accept=".json,application/json" onchange="importMasarJSON(event)" class="hidden">
+                                </label>
+                            </div>
+                        </div>
+                        <div id="supervisorsTeamList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                    </div>
+
+                    <!-- Zones Management -->
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                            <div>
+                                <h4 class="font-extrabold text-sm text-navy-900">إدارة المناطق الجغرافية</h4>
+                                <p class="text-[11px] text-slate-500">أضف منطقة جديدة (مثل: المنطقة الشرقية أو الغربية) لتظهر في المشرفين والمندوبين والخريطة</p>
+                            </div>
+                            <span id="teamZoneCountBadge" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1 rounded-xl text-xs font-bold">المناطق: 2</span>
+                        </div>
+                        <form onsubmit="addZone(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+                            <input id="newZoneName" type="text" required placeholder="اسم المنطقة (مثال: المنطقة الشرقية)" class="sm:col-span-2 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                            <select id="newZoneColor" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                <option value="#2563eb">أزرق</option>
+                                <option value="#059669">أخضر</option>
+                                <option value="#7c3aed">بنفسجي</option>
+                                <option value="#d97706">برتقالي</option>
+                            </select>
+                            <button type="submit" class="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold transition">
+                                <i class="fa-solid fa-map-pin ml-1"></i> إضافة منطقة
+                            </button>
+                        </form>
+                        <div id="zonesTeamList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+                    </div>
+
+                    <!-- Representatives List -->
+                    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-3">
+                        <h4 class="font-extrabold text-sm text-navy-900">مندوبو التوزيع الحاليون</h4>
+                        <div class="overflow-x-auto border rounded-2xl">
+                            <table class="w-full text-xs">
+                                <thead class="bg-slate-50 text-slate-600 border-b">
+                                    <tr>
+                                        <th class="p-3 text-right">المندوب</th>
+                                        <th class="p-3 text-right">المشرف</th>
+                                        <th class="p-3 text-center">المنطقة</th>
+                                        <th class="p-3 text-center">الزيارات</th>
+                                        <th class="p-3 text-center">إجراء</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="repsTeamTableBody" class="divide-y"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- REPRESENTATIVE MOBILE APP VIEW (#repView)                           -->
+    <!-- =================================================================== -->
+    <section id="repView" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 fade-in">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Rep Controls & Permission Summary -->
+            <div class="lg:col-span-5 space-y-4">
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-extrabold text-base text-navy-900"><i class="fa-solid fa-mobile-screen-button text-blue-600 ml-1"></i>محاكاة هاتف المندوب</h2>
+                        <button type="button" onclick="switchMode('supervisor')" class="text-xs font-bold text-blue-600 hover:underline">العودة للمشرف</button>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">اختر المندوب</label>
+                        <select id="repSelector" onchange="renderRepPhone()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-navy-900"></select>
+                    </div>
+
+                    <div id="repPermSummaryBadges" class="flex flex-wrap gap-1.5"></div>
+
+                    <!-- Shift & Travel Controls -->
+                    <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="font-extrabold text-navy-900">الدوام والتنقل</span>
+                            <span id="phoneShiftDuration" class="font-bold text-blue-700">تنقل: 0 د</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-white p-2 rounded-xl border">
+                                <span class="text-[10px] text-slate-500 block">بداية الدوام</span>
+                                <strong id="phoneShiftStart" class="text-emerald-700">--</strong>
+                            </div>
+                            <div class="bg-white p-2 rounded-xl border">
+                                <span class="text-[10px] text-slate-500 block">نهاية الدوام</span>
+                                <strong id="phoneShiftEnd" class="text-slate-700">مستمر حالياً</strong>
+                            </div>
+                            <div class="bg-white p-2 rounded-xl border">
+                                <span class="text-[10px] text-slate-500 block">تنقل بين المناطق</span>
+                                <strong id="phoneZoneTravelMin" class="text-amber-700">0 د</strong>
+                            </div>
+                            <div class="bg-white p-2 rounded-xl border">
+                                <span class="text-[10px] text-slate-500 block">تنقل بين العملاء</span>
+                                <strong id="phoneClientTravelMin" class="text-blue-700">0 د</strong>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5 pt-1">
+                            <button type="button" onclick="startRepShift()" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">بدء الدوام</button>
+                            <button type="button" onclick="recordTravelLeg()" class="py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold">تسجيل تنقل</button>
+                            <button type="button" onclick="endRepShift()" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold">إنهاء الدوام</button>
+                        </div>
+                    </div>
+
+                    <!-- Geofence Violation Test -->
+                    <button type="button" onclick="simulateCrossZoneAttempt()" class="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-xs font-extrabold transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span id="violationBtnLabel">محاكاة محاولة دخول المنطقة الأخرى!</span>
+                    </button>
+                </div>
+
+                <!-- Customers Route List -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-extrabold text-xs text-navy-900">عملاء خط السير</h3>
+                        <span id="routeCountBadge" class="bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full text-[11px] font-bold">0 عملاء</span>
+                    </div>
+                    <div id="phoneCustomersList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                    <div id="phoneClientStatementBox" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-900"></div>
+                </div>
+            </div>
+
+            <!-- Mobile Phone Frame -->
+            <div class="lg:col-span-7 flex justify-center">
+                <div class="phone-frame bg-slate-50 w-full max-w-md overflow-hidden border border-slate-300">
+                    <!-- Phone Top Header -->
+                    <div class="bg-navy-900 text-white p-4 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div id="phoneRepAvatar" class="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center text-white font-extrabold text-lg shadow shrink-0">خ</div>
+                            <div class="min-w-0">
+                                <div id="phoneRepName" class="font-extrabold text-sm truncate">خالد العولقي</div>
+                                <div id="phoneRepZone" class="text-[11px] text-slate-300 truncate">المنطقة الشمالية</div>
+                            </div>
+                        </div>
+                        <span id="phoneZoneLockPill" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 shrink-0">محمي</span>
+                    </div>
+
+                    <div class="p-4 space-y-4 text-xs">
+                        <div id="phoneAlertBanner" class="hidden p-3 rounded-xl bg-red-100 border border-red-300 text-red-800 font-bold"></div>
+
+                        <div class="flex items-center justify-between bg-white p-3 rounded-2xl border border-slate-200">
+                            <span id="phoneGpsStatus" class="font-bold text-slate-700">GPS متصل — جاهز للزيارة</span>
+                            <button type="button" onclick="repCheckIn()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold">تسجيل حضور</button>
+                        </div>
+
+                        <!-- Client Selection & Inline Add -->
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <label class="font-extrabold text-navy-900">العميل الحالي</label>
+                                <button type="button" id="btnAddClientField" onclick="toggleNewClientInput()" class="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1">
+                                    <i class="fa-solid fa-plus-circle"></i> عميل جديد
+                                </button>
+                            </div>
+                            <select id="phoneClientSelect" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-800"></select>
+                            <input id="newClientInlineInput" type="text" placeholder="اكتب اسم العميل الجديد ثم اضغط زر الإضافة" class="hidden w-full bg-blue-50 border border-blue-300 rounded-xl px-3 py-2 font-bold">
+                        </div>
+
+                        <!-- Documents Tabs (Invoice, Receipt, Return, Discount) -->
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-3">
+                            <div class="grid grid-cols-4 gap-1.5 font-extrabold text-[11px]">
+                                <button type="button" id="docTab-invoice" onclick="switchRepDocTab('invoice')" class="rep-doc-tab py-1.5 px-2 rounded-xl bg-blue-600 text-white transition">فاتورة</button>
+                                <button type="button" id="docTab-receipt" onclick="switchRepDocTab('receipt')" class="rep-doc-tab py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 transition">قبض</button>
+                                <button type="button" id="docTab-return" onclick="switchRepDocTab('return')" class="rep-doc-tab py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 transition">مرتجع</button>
+                                <button type="button" id="docTab-discount" onclick="switchRepDocTab('discount')" class="rep-doc-tab py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 transition">خصم</button>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label id="docAmountLabel" class="block font-bold text-slate-600 mb-1">قيمة الفاتورة</label>
+                                    <input id="docAmount" type="number" min="0" value="25000" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                </div>
+                                <div id="docPayTypeWrap">
+                                    <label class="block font-bold text-slate-600 mb-1">نوع السداد</label>
+                                    <select id="docPayType" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                        <option value="cash">نقدي</option>
+                                        <option value="credit">آجل</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="font-bold text-slate-600">الآجل</label>
+                                        <span id="creditLockLabel" class="hidden text-[10px] text-red-600 font-bold">موقوف</span>
+                                    </div>
+                                    <input id="inputCredit" type="number" min="0" value="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                </div>
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="font-bold text-slate-600">الخصم</label>
+                                        <span id="discountLockLabel" class="hidden text-[10px] text-red-600 font-bold">موقوف</span>
+                                    </div>
+                                    <input id="inputDiscount" type="number" min="0" value="0" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block font-bold text-slate-600 mb-1">ملاحظة السند</label>
+                                <input id="docNote" type="text" placeholder="مثال: تسليم طلبية أو تحصيل جزئي" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-bold">
+                            </div>
+
+                            <button type="button" id="btnSubmitDoc" onclick="submitRepDocument()" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-extrabold transition">حفظ فاتورة المبيعات</button>
+                        </div>
+
+                        <!-- Recent Documents Ledger -->
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-navy-900">حركات اليوم</span>
+                                <span id="phoneRepLedgerTotals" class="text-[10px] font-bold text-emerald-700"></span>
+                            </div>
+                            <div id="phoneRecentDocsList" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Representative Details Modal (#repDetailModal) -->
+    <div id="repDetailModal" class="hidden fixed inset-0 z-[1150] bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-3xl p-6 space-y-5 fade-in text-right my-auto">
+            <div class="flex items-center justify-between border-b pb-4">
+                <div class="flex items-center gap-3">
+                    <div id="modalRepAvatar" class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-xl">خ</div>
+                    <div>
+                        <h3 id="modalRepName" class="font-extrabold text-base text-navy-900">اسم المندوب</h3>
+                        <p id="modalRepSub" class="text-xs text-slate-500">المنطقة • المشرف</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeRepModal()" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div class="bg-slate-50 p-3 rounded-2xl border">
+                    <span class="text-slate-500 block">ساعة الدخول</span>
+                    <strong id="modalShiftStart" class="text-emerald-700 text-sm">--</strong>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-2xl border">
+                    <span class="text-slate-500 block">نهاية الدوام</span>
+                    <strong id="modalShiftEnd" class="text-slate-800 text-sm">--</strong>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-2xl border">
+                    <span class="text-slate-500 block">تنقل مناطق / عملاء</span>
+                    <strong id="modalTravelSummary" class="text-blue-700 text-sm">0 د / 0 د</strong>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-2xl border">
+                    <span class="text-slate-500 block">حالة النطاق</span>
+                    <strong id="modalGeofenceState" class="text-navy-900 text-sm">--</strong>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div class="bg-emerald-50/70 p-3 rounded-2xl border border-emerald-200">
+                    <span class="text-emerald-800 block font-bold">سندات القبض (<span id="modalReceiptsCount">0</span>)</span>
+                    <strong id="modalReceiptsAmount" class="text-emerald-900 text-sm">0 ر.ي</strong>
+                </div>
+                <div class="bg-amber-50/70 p-3 rounded-2xl border border-amber-200">
+                    <span class="text-amber-800 block font-bold">المصاريف</span>
+                    <strong id="modalExpensesAmount" class="text-amber-900 text-sm">0 ر.ي</strong>
+                    <span id="modalExpensesNote" class="text-[10px] text-amber-700 block truncate"></span>
+                </div>
+                <div class="bg-blue-50/70 p-3 rounded-2xl border border-blue-200">
+                    <span class="text-blue-800 block font-bold">الفواتير (<span id="modalInvoicesCount">0</span>)</span>
+                    <strong id="modalInvoicesAmount" class="text-blue-900 text-sm">0 ر.ي</strong>
+                </div>
+                <div class="bg-slate-900 text-white p-3 rounded-2xl">
+                    <span class="text-slate-300 block font-bold">صافي التحصيل</span>
+                    <strong id="modalNetCollection" class="text-emerald-400 text-sm">0 ر.ي</strong>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto border rounded-2xl">
+                <table class="w-full text-xs">
+                    <thead class="bg-slate-50 text-slate-600 border-b">
+                        <tr>
+                            <th class="p-3 text-right">العميل</th>
+                            <th class="p-3 text-center">دخول</th>
+                            <th class="p-3 text-center">خروج</th>
+                            <th class="p-3 text-center">فاتورة</th>
+                            <th class="p-3 text-center">قبض</th>
+                            <th class="p-3 text-center">كشف</th>
+                        </tr>
+                    </thead>
+                    <tbody id="modalVisitsTableBody" class="divide-y"></tbody>
+                </table>
+            </div>
+
+            <div id="clientStatementBox" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-4 text-xs grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div><span class="text-slate-500 block">العميل</span><strong id="stmtClientName" class="text-navy-900"></strong></div>
+                <div><span class="text-slate-500 block">الرصيد السابق</span><strong id="stmtPrevBalance" class="text-slate-800"></strong></div>
+                <div><span class="text-slate-500 block">حركة اليوم</span><strong id="stmtTodayMove" class="text-blue-700"></strong></div>
+                <div><span class="text-slate-500 block">الرصيد الحالي</span><strong id="stmtCurrentBalance" class="text-emerald-700"></strong></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Change Modal -->
+    <div id="passwordModal" class="hidden fixed inset-0 z-[1150] bg-navy-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4 fade-in text-right">
+            <div class="flex items-center justify-between border-b pb-3">
+                <div>
+                    <h3 class="font-extrabold text-base text-navy-900"><i class="fa-solid fa-key text-amber-500 ml-1"></i>تغيير كلمة المرور</h3>
+                    <p id="passwordModalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button type="button" onclick="closePasswordModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="saveUserPassword(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="pwdTargetRole">
+                <input type="hidden" id="pwdTargetId">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">اسم المستخدم</label>
+                    <input id="pwdTargetUsername" type="text" readonly dir="ltr" class="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-600">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">كلمة المرور الجديدة</label>
+                    <input id="pwdNewInput" type="password" required minlength="4" placeholder="أدخل كلمة المرور الجديدة (4 أحرف/أرقام فأكثر)" dir="ltr" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 font-bold focus:outline-none focus:border-blue-600">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">تأكيد كلمة المرور</label>
+                    <input id="pwdConfirmInput" type="password" required minlength="4" placeholder="أعد إدخال كلمة المرور" dir="ltr" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 font-bold focus:outline-none focus:border-blue-600">
+                </div>
+                <div id="pwdErrorMsg" class="hidden bg-red-50 border border-red-200 text-red-700 font-bold px-3 py-2 rounded-xl"></div>
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold transition">
+                        حفظ كلمة المرور
+                    </button>
+                    <button type="button" onclick="closePasswordModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold transition">
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- APPLICATION LOGIC (STATE, MAP, PERMISSIONS, SYNC)                   -->
+    <!-- =================================================================== -->
+    <script>
+        // 1. INITIAL DATA (2 Supervisors, 6 Representatives, Customers, Alerts)
+        let supervisors = {
+            sup1: { id: 'sup1', name: 'أحمد صالح', zone: 'north', zoneName: 'المنطقة الشمالية', color: '#2563eb', username: 'sup.north' },
+            sup2: { id: 'sup2', name: 'يوسف علي', zone: 'south', zoneName: 'المنطقة الجنوبية', color: '#059669', username: 'sup.south' }
+        };
+
+        let zones = {
+            north: { id: 'north', name: 'المنطقة الشمالية', shortName: 'شمالية', color: '#2563eb', lat: 15.4050, lng: 44.2050 },
+            south: { id: 'south', name: 'المنطقة الجنوبية', shortName: 'جنوبية', color: '#059669', lat: 15.3180, lng: 44.1980 }
+        };
+
+        const customers = [
+            // North Zone Customers (Sana'a North)
+            { id: 'c1', name: 'سوبر ماركت الأمل - الحصبة', zone: 'north' },
+            { id: 'c2', name: 'مؤسسة النور التجارية - الجراف', zone: 'north' },
+            { id: 'c3', name: 'بقالة الخير - شعوب', zone: 'north' },
+            { id: 'c4', name: 'مركز الشفاء للتوزيع - المطار', zone: 'north' },
+            { id: 'c9', name: 'تموينات الفجر - بني الحارث (تجريبي)', zone: 'north' },
+            { id: 'c10', name: 'محلات الثريا - الستين الشمالي (تجريبي)', zone: 'north' },
+            { id: 'c13', name: 'بقالة الوفاء - التحرير (تجريبي)', zone: 'north' },
+            { id: 'c14', name: 'مؤسسة الصباح - عصر (تجريبي)', zone: 'north' },
+            // South Zone Customers (Sana'a South)
+            { id: 'c5', name: 'سوبر ماركت الروضة - حدة', zone: 'south' },
+            { id: 'c6', name: 'أسواق اليمن السعيد - السبعين', zone: 'south' },
+            { id: 'c7', name: 'محلات البركة - بيت بوس', zone: 'south' },
+            { id: 'c8', name: 'مجمع الخليج - الأصبحي', zone: 'south' },
+            { id: 'c11', name: 'أسواق النخيل - دار سلم (تجريبي)', zone: 'south' },
+            { id: 'c12', name: 'بقالة السلام - حزيز (تجريبي)', zone: 'south' },
+            { id: 'c15', name: 'تموينات النجمة - ذهبان الجنوبي (تجريبي)', zone: 'south' },
+            { id: 'c16', name: 'مركز الرضا - شملان (تجريبي)', zone: 'south' }
+        ];
+
+        let reps = [
+            {
+                id: 'r1', name: 'خالد العولقي', initial: 'خ', supId: 'sup1', zone: 'north',
+                status: 'في زيارة', statusColor: 'emerald',
+                lat: 15.4050, lng: 44.2050,
+                visitsDone: 9, visitsTarget: 12,
+                cashSales: 185000, creditSales: 60000, returns: 5000,
+                receiptsCount: 6, receiptsAmount: 185000,
+                expensesAmount: 8500, expensesNote: 'وقود 6,000 + مصاريف طريق 2,500',
+                invoicesCount: 9,
+                shiftStart: '08:00 ص', shiftEnd: 'مستمر حالياً',
+                visitLogs: [
+                    { client: 'سوبر ماركت الأمل - الحصبة', checkIn: '08:25 ص', checkOut: '08:50 ص', invoice: 75000, receipt: 60000, prevBal: 120000 },
+                    { client: 'مؤسسة النور التجارية - الجراف', checkIn: '09:10 ص', checkOut: '09:40 ص', invoice: 90000, receipt: 75000, prevBal: 45000 },
+                    { client: 'بقالة الخير - شعوب', checkIn: '10:05 ص', checkOut: 'لا يزال عند العميل', invoice: 80000, receipt: 50000, prevBal: 15000 }
+                ],
+                lastNote: 'تم تسليم طلبية الحصبة بالكامل', reportStatus: 'معتمد',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: true, addClient: true, discount: false, afterHours: true }
+            },
+            {
+                id: 'r2', name: 'محمد الحميري', initial: 'م', supId: 'sup1', zone: 'north',
+                status: 'في الطريق', statusColor: 'blue',
+                lat: 15.3910, lng: 44.2280,
+                visitsDone: 7, visitsTarget: 10,
+                cashSales: 140000, creditSales: 35000, returns: 0,
+                receiptsCount: 5, receiptsAmount: 140000,
+                expensesAmount: 6000, expensesNote: 'وقود سيارة التوزيع',
+                invoicesCount: 7,
+                shiftStart: '08:10 ص', shiftEnd: 'مستمر حالياً',
+                visitLogs: [
+                    { client: 'مؤسسة النور التجارية - الجراف', checkIn: '08:40 ص', checkOut: '09:15 ص', invoice: 95000, receipt: 80000, prevBal: 30000 },
+                    { client: 'مركز الشفاء للتوزيع - المطار', checkIn: '09:45 ص', checkOut: '10:10 ص', invoice: 80000, receipt: 60000, prevBal: 50000 }
+                ],
+                lastNote: 'جاري التوجه لعملاء الجراف', reportStatus: 'قيد المراجعة',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: true, addClient: false, discount: false, afterHours: false }
+            },
+            {
+                id: 'r3', name: 'طارق القحطاني', initial: 'ط', supId: 'sup1', zone: 'north',
+                status: 'متوقف', statusColor: 'amber',
+                lat: 15.3820, lng: 44.1850,
+                visitsDone: 6, visitsTarget: 10,
+                cashSales: 95000, creditSales: 20000, returns: 3000,
+                receiptsCount: 4, receiptsAmount: 95000,
+                expensesAmount: 5000, expensesNote: 'وقود ومواقف',
+                invoicesCount: 6,
+                shiftStart: '08:20 ص', shiftEnd: 'مستمر حالياً',
+                visitLogs: [
+                    { client: 'بقالة الخير - شعوب', checkIn: '09:00 ص', checkOut: '09:25 ص', invoice: 55000, receipt: 45000, prevBal: 20000 }
+                ],
+                lastNote: 'استراحة قصيرة بانتظار فتح المحل', reportStatus: 'قيد المراجعة',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: false, addClient: false, discount: false, afterHours: false }
+            },
+            {
+                id: 'r4', name: 'سالم باوزير', initial: 'س', supId: 'sup2', zone: 'south',
+                status: 'في زيارة', statusColor: 'emerald',
+                lat: 15.3180, lng: 44.1980,
+                visitsDone: 10, visitsTarget: 12,
+                cashSales: 210000, creditSales: 75000, returns: 2000,
+                receiptsCount: 8, receiptsAmount: 210000,
+                expensesAmount: 9000, expensesNote: 'وقود وصيانة بسيطة',
+                invoicesCount: 10,
+                shiftStart: '07:55 ص', shiftEnd: 'مستمر حالياً',
+                visitLogs: [
+                    { client: 'سوبر ماركت الروضة - حدة', checkIn: '08:20 ص', checkOut: '08:55 ص', invoice: 125000, receipt: 100000, prevBal: 85000 },
+                    { client: 'أسواق اليمن السعيد - السبعين', checkIn: '09:15 ص', checkOut: 'لا يزال عند العميل', invoice: 160000, receipt: 110000, prevBal: 40000 }
+                ],
+                lastNote: 'تحصيل ممتاز في شارع حدة', reportStatus: 'معتمد',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: true, addClient: true, discount: true, afterHours: true }
+            },
+            {
+                id: 'r5', name: 'عمر المقطري', initial: 'ع', supId: 'sup2', zone: 'south',
+                status: 'تنبيه: خارج النطاق!', statusColor: 'red',
+                lat: 15.3620, lng: 44.2120,
+                visitsDone: 5, visitsTarget: 10,
+                cashSales: 80000, creditSales: 15000, returns: 1000,
+                receiptsCount: 3, receiptsAmount: 80000,
+                expensesAmount: 4500, expensesNote: 'وقود',
+                invoicesCount: 5,
+                shiftStart: '08:30 ص', shiftEnd: 'مستمر حالياً',
+                visitLogs: [
+                    { client: 'محلات البركة - بيت بوس', checkIn: '09:05 ص', checkOut: '09:30 ص', invoice: 50000, receipt: 40000, prevBal: 25000 },
+                    { client: 'سوبر ماركت الأمل - الحصبة', checkIn: '10:00 ص', checkOut: 'تم الحظر', invoice: 0, receipt: 0, prevBal: 120000 }
+                ],
+                lastNote: 'محاولة زيارة خارج النطاق الجنوبي', reportStatus: 'يحتاج مراجعة',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: false, addClient: false, discount: false, afterHours: false }
+            },
+            {
+                id: 'r6', name: 'فهد النعيمي', initial: 'ف', supId: 'sup2', zone: 'south',
+                status: 'في الطريق', statusColor: 'blue',
+                lat: 15.2980, lng: 44.2220,
+                visitsDone: 8, visitsTarget: 11,
+                cashSales: 165000, creditSales: 40000, returns: 0,
+                receiptsCount: 6, receiptsAmount: 165000,
+                expensesAmount: 7000, expensesNote: 'وقود ومصاريف طريق',
+                invoicesCount: 8,
+                shiftStart: '08:05 ص', shiftEnd: 'مستمر حالياً',
+                visitLogs: [
+                    { client: 'مجمع الخليج - الأصبحي', checkIn: '08:35 ص', checkOut: '09:00 ص', invoice: 105000, receipt: 90000, prevBal: 60000 },
+                    { client: 'أسواق النخيل - دار سلم (تجريبي)', checkIn: '09:20 ص', checkOut: '09:50 ص', invoice: 100000, receipt: 75000, prevBal: 30000 }
+                ],
+                lastNote: 'العمل يسير بشكل منتظم في الأصبحي', reportStatus: 'معتمد',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: true, addClient: true, discount: false, afterHours: true }
+            }
+        ];
+
+        let alerts = [
+            {
+                id: 'a1',
+                repId: 'r5',
+                repName: 'عمر المقطري',
+                zone: 'المنطقة الجنوبية',
+                type: 'محاولة تجاوز منطقة (محظور)',
+                message: 'حاول المندوب عمر المقطري (المنطقة الجنوبية) الدخول أو تسجيل زيارة عميل في المنطقة الشمالية وتم منعه تلقائياً.',
+                time: '10:02 ص',
+                resolved: false
+            }
+        ];
+
+        let currentSupervisorFilter = 'all';
+        let currentSession = null;
+        let currentRepDocTab = 'invoice';
+        let customPasswords = { admin: '1234' };
+        let map = null;
+        let markersLayer = null;
+        const STORAGE_KEY = 'masar_sales_app_state_v1';
+
+        const portalAccounts = {
+            supervisor: [
+                { id: 'admin', label: 'الإدارة العليا (عرض جميع المناطق)', username: 'admin', pin: '1234', filter: 'all' },
+                { id: 'sup1', label: 'أحمد صالح — المشرف الشمالي', username: 'sup.north', pin: '1234', filter: 'sup1' },
+                { id: 'sup2', label: 'يوسف علي — المشرف الجنوبي', username: 'sup.south', pin: '1234', filter: 'sup2' }
+            ],
+            rep: [
+                { id: 'r1', label: 'خالد العولقي — المنطقة الشمالية', username: 'rep.khaled', pin: '1234' },
+                { id: 'r2', label: 'محمد الحميري — المنطقة الشمالية', username: 'rep.mohammed', pin: '1234' },
+                { id: 'r3', label: 'طارق القحطاني — المنطقة الشمالية', username: 'rep.tariq', pin: '1234' },
+                { id: 'r4', label: 'سالم باوزير — المنطقة الجنوبية', username: 'rep.salem', pin: '1234' },
+                { id: 'r5', label: 'عمر المقطري — المنطقة الجنوبية', username: 'rep.omar', pin: '1234' },
+                { id: 'r6', label: 'فهد النعيمي — المنطقة الجنوبية', username: 'rep.fahad', pin: '1234' }
+            ]
+        };
+
+        function syncPortalAccounts() {
+            const zoneEntries = Object.values(zones);
+            const newSupZoneEl = document.getElementById('newSupZone');
+            const newRepZoneEl = document.getElementById('newRepZone');
+            if (newSupZoneEl && zoneEntries.length > 0) {
+                const prevSupZone = newSupZoneEl.value;
+                newSupZoneEl.innerHTML = zoneEntries.map(z => `<option value="${z.id}">${z.name}</option>`).join('');
+                newSupZoneEl.value = zones[prevSupZone] ? prevSupZone : zoneEntries[0].id;
+            }
+            if (newRepZoneEl && zoneEntries.length > 0) {
+                const prevRepZone = newRepZoneEl.value;
+                newRepZoneEl.innerHTML = zoneEntries.map(z => `<option value="${z.id}">${z.shortName}</option>`).join('');
+                newRepZoneEl.value = zones[prevRepZone] ? prevRepZone : zoneEntries[0].id;
+            }
+
+            portalAccounts.supervisor = [
+                { id: 'admin', label: 'الإدارة العليا (عرض جميع المناطق)', username: 'admin', pin: customPasswords.admin || '1234', filter: 'all' },
+                ...Object.values(supervisors).map(sup => ({
+                    id: sup.id,
+                    label: `${sup.name} — ${sup.zoneName}`,
+                    username: sup.username || `sup.${sup.id}`,
+                    pin: sup.password || customPasswords[`sup:${sup.id}`] || '1234',
+                    filter: sup.id
+                }))
+            ];
+
+            portalAccounts.rep = reps.map(rep => ({
+                id: rep.id,
+                label: `${rep.name} — ${rep.zone === 'north' ? 'المنطقة الشمالية' : 'المنطقة الجنوبية'}`,
+                username: rep.username || `rep.${rep.id}`,
+                pin: rep.password || customPasswords[`rep:${rep.id}`] || '1234'
+            }));
+
+            const supFilterEl = document.getElementById('activeSupervisorFilter');
+            if (supFilterEl) {
+                const prevVal = currentSupervisorFilter;
+                supFilterEl.innerHTML = `
+                    <option value="all">جميع المناطق (${Object.keys(supervisors).length} مشرفين)</option>
+                    ${Object.values(supervisors).map(s => `<option value="${s.id}">${s.name} — ${s.zoneName}</option>`).join('')}
+                `;
+                supFilterEl.value = supervisors[prevVal] ? prevVal : 'all';
+                currentSupervisorFilter = supFilterEl.value;
+            }
+
+            const newRepSupEl = document.getElementById('newRepSupervisor');
+            if (newRepSupEl) {
+                newRepSupEl.innerHTML = Object.values(supervisors).map(s => `<option value="${s.id}">${s.name} (${s.zone === 'north' ? 'شمال' : 'جنوب'})</option>`).join('');
+            }
+
+            const mapFilterContainer = document.getElementById('mapFilter-sup1')?.parentElement;
+            if (mapFilterContainer) {
+                const supList = Object.values(supervisors);
+                mapFilterContainer.innerHTML = `
+                    <button id="mapFilter-all" onclick="setMapFilter('all')" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-navy-900 transition">الكل (${reps.length})</button>
+                    ${supList.map((s, idx) => {
+                        const count = reps.filter(r => r.supId === s.id).length;
+                        const shortName = s.name.split(' ')[0] || `مشرف ${idx + 1}`;
+                        return `<button id="mapFilter-${s.id}" onclick="setMapFilter('${s.id}')" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-navy-900 transition">${shortName} (${count})</button>`;
+                    }).join('')}
+                `;
+                updateMapFilterButtons(currentSupervisorFilter);
+            }
+        }
+
+        function saveStateToBrowser() {
+            try {
+                const payload = { supervisors, zones, customers, reps, alerts, customPasswords };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (err) {
+                console.warn('تعذر حفظ البيانات محلياً:', err);
+            }
+        }
+
+        function ensureDefaultSeedData() {
+            // ضمان وجود المشرفين والمناطق والعملاء والمندوبين حتى لو كانت الحالة فارغة
+            if (!supervisors || Object.keys(supervisors).length === 0) {
+                supervisors = {
+                    sup1: { id: 'sup1', name: 'أحمد صالح', zone: 'north', zoneName: 'المنطقة الشمالية', color: '#2563eb', username: 'sup.north', password: '1234' },
+                    sup2: { id: 'sup2', name: 'يوسف علي', zone: 'south', zoneName: 'المنطقة الجنوبية', color: '#059669', username: 'sup.south', password: '1234' }
+                };
+            }
+            if (!zones || Object.keys(zones).length === 0) {
+                zones = {
+                    north: { id: 'north', name: 'المنطقة الشمالية', shortName: 'شمالية', color: '#2563eb', lat: 15.4050, lng: 44.2050 },
+                    south: { id: 'south', name: 'المنطقة الجنوبية', shortName: 'جنوبية', color: '#059669', lat: 15.3180, lng: 44.1980 }
+                };
+            }
+            if (!Array.isArray(customers) || customers.length === 0) {
+                customers = [
+                    { id: 'c1', name: 'سوبر ماركت الأمل - الحصبة', zone: 'north' },
+                    { id: 'c2', name: 'مؤسسة النور التجارية - الجراف', zone: 'north' },
+                    { id: 'c3', name: 'بقالة الخير - شعوب', zone: 'north' },
+                    { id: 'c4', name: 'مركز الشفاء للتوزيع - المطار', zone: 'north' },
+                    { id: 'c5', name: 'سوبر ماركت الروضة - حدة', zone: 'south' },
+                    { id: 'c6', name: 'أسواق اليمن السعيد - السبعين', zone: 'south' },
+                    { id: 'c7', name: 'محلات البركة - بيت بوس', zone: 'south' },
+                    { id: 'c8', name: 'مجمع الخليج - الأصبحي', zone: 'south' }
+                ];
+            }
+            if (!Array.isArray(reps) || reps.length === 0) {
+                reps = [
+                    {
+                        id: 'r1', name: 'خالد العولقي', initial: 'خ', username: 'rep.khaled', password: '1234', supId: 'sup1', zone: 'north',
+                        status: 'في زيارة', statusColor: 'emerald', lat: 15.4050, lng: 44.2050,
+                        visitsDone: 9, visitsTarget: 12, cashSales: 185000, creditSales: 60000, returns: 5000,
+                        receiptsCount: 6, receiptsAmount: 185000, expensesAmount: 8500, expensesNote: 'وقود 6,000 + طريق 2,500',
+                        invoicesCount: 9, shiftStart: '08:00 ص', shiftEnd: 'مستمر حالياً',
+                        visitLogs: [{ client: 'سوبر ماركت الأمل - الحصبة', checkIn: '08:25 ص', checkOut: '08:50 ص', invoice: 75000, receipt: 60000, prevBal: 120000 }],
+                        lastNote: 'تم تسليم طلبية الحصبة بالكامل', reportStatus: 'معتمد',
+                        perms: { geofenceLock: true, routeOnly: true, creditSales: true, addClient: true, discount: false, afterHours: true }
+                    }
+                ];
+            }
+            if (!Array.isArray(alerts)) alerts = [];
+            if (!customPasswords || typeof customPasswords !== 'object') customPasswords = { admin: '1234' };
+        }
+
+        function loadStateFromBrowser() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) {
+                    ensureDefaultSeedData();
+                    saveStateToBrowser();
+                    return;
+                }
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    if (parsed.supervisors && Object.keys(parsed.supervisors).length > 0) supervisors = parsed.supervisors;
+                    if (parsed.zones && Object.keys(parsed.zones).length > 0) zones = parsed.zones;
+                    if (Array.isArray(parsed.customers) && parsed.customers.length > 0) {
+                        const mapById = new Map(customers.map(c => [c.id, c]));
+                        parsed.customers.forEach(c => mapById.set(c.id, c));
+                        customers = Array.from(mapById.values());
+                    }
+                    if (Array.isArray(parsed.reps) && parsed.reps.length > 0) reps = parsed.reps;
+                    if (Array.isArray(parsed.alerts)) alerts = parsed.alerts;
+                    if (parsed.customPasswords && typeof parsed.customPasswords === 'object') {
+                        customPasswords = { admin: '1234', ...parsed.customPasswords };
+                    }
+                }
+                ensureDefaultSeedData();
+            } catch (err) {
+                console.warn('تعذر قراءة البيانات المحفوظة:', err);
+                ensureDefaultSeedData();
+            }
+        }
+
+        function restoreDefaultSeedData() {
+            ensureDefaultSeedData();
+            saveStateToBrowser();
+            renderAll();
+            showToast('تمت استعادة البيانات الافتراضية وحفظها بنجاح', 'success');
+        }
+
+        function reloadAppState() {
+            saveStateToBrowser();
+            loadStateFromBrowser();
+            syncPortalAccounts();
+            renderAll();
+            if (map) {
+                setTimeout(() => map.invalidateSize(), 150);
+            }
+            showToast('تمت إعادة تحميل البيانات والحالة بنجاح', 'info');
+        }
+
+        function loginAs(role, defaultRepId) {
+            document.getElementById('loginModal').classList.add('hidden');
+            if (role === 'rep') {
+                document.getElementById('repSelector').value = defaultRepId || 'r1';
+                switchMode('rep');
+            } else {
+                switchMode('supervisor');
+            }
+            showToast(role === 'supervisor' ? 'مرحباً بك في لوحة المشرف' : 'مرحباً بك في واجهة المندوب', 'success');
+        }
+
+        function resetDemoData() {
+            localStorage.removeItem(STORAGE_KEY);
+            window.location.reload();
+        }
+
+        // 2. INITIALIZATION
+        window.onload = function () {
+            loadStateFromBrowser();
+            syncPortalAccounts();
+            document.getElementById('todayDateLabel').textContent = new Date().toLocaleDateString('ar-YE', { year: 'numeric', month: 'long', day: 'numeric' });
+            initMap();
+            populateRepSelector();
+            switchGateTab('supervisor');
+            renderAll();
+        };
+
+        // 3. MAP SETUP (Leaflet.js centered on Sana'a with Realistic Layers, Satellite & Accurate Geofence)
+        let routesLayer, accuracyLayer;
+        function initMap() {
+            // Base Layers: Realistic Streets & High-Res Satellite
+            const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap'
+            });
+
+            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                attribution: 'Esri Satellite'
+            });
+
+            const topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+                maxZoom: 17,
+                attribution: 'OpenTopoMap'
+            });
+
+            map = L.map('map', {
+                center: [15.358, 44.208],
+                zoom: 13,
+                layers: [satelliteLayer] // Start with realistic Satellite view
+            });
+
+            // Layer Switcher Control (Arabic)
+            const baseMaps = {
+                "🛰️ قمر صناعي (واقعي)": satelliteLayer,
+                "🗺️ خريطة الشوارع": streetLayer,
+                "⛰️ تضاريس": topoLayer
+            };
+            L.control.layers(baseMaps, null, { position: 'topleft' }).addTo(map);
+            L.control.scale({ metric: true, imperial: false, position: 'bottomleft' }).addTo(map);
+
+            // North Zone Polygon (Blue - More Accurate Sana'a North Boundaries)
+            const northBounds = [
+                [15.445, 44.145],
+                [15.445, 44.265],
+                [15.355, 44.265],
+                [15.355, 44.145]
+            ];
+            L.polygon(northBounds, {
+                color: '#3b82f6',
+                weight: 2.5,
+                fillColor: '#2563eb',
+                fillOpacity: 0.12,
+                dashArray: '8, 6'
+            }).addTo(map).bindTooltip('المنطقة الشمالية (المشرف: أحمد صالح)', { permanent: true, direction: 'top', className: 'font-bold text-blue-900 bg-white/95 px-2.5 py-0.5 rounded-lg shadow-md border border-blue-300 text-xs' });
+
+            // South Zone Polygon (Green - More Accurate Sana'a South Boundaries)
+            const southBounds = [
+                [15.353, 44.145],
+                [15.353, 44.265],
+                [15.265, 44.265],
+                [15.265, 44.145]
+            ];
+            L.polygon(southBounds, {
+                color: '#10b981',
+                weight: 2.5,
+                fillColor: '#059669',
+                fillOpacity: 0.12,
+                dashArray: '8, 6'
+            }).addTo(map).bindTooltip('المنطقة الجنوبية (المشرف: يوسف علي)', { permanent: true, direction: 'bottom', className: 'font-bold text-emerald-900 bg-white/95 px-2.5 py-0.5 rounded-lg shadow-md border border-emerald-300 text-xs' });
+
+            // Geofence Divider Line
+            L.polyline([[15.354, 44.135], [15.354, 44.275]], {
+                color: '#ef4444',
+                weight: 3.5,
+                dashArray: '10, 8'
+            }).addTo(map);
+
+            routesLayer = L.layerGroup().addTo(map);
+            accuracyLayer = L.layerGroup().addTo(map);
+            markersLayer = L.layerGroup().addTo(map);
+        }
+
+        function renderMapMarkers() {
+            if (!markersLayer) return;
+            markersLayer.clearLayers();
+            if (routesLayer) routesLayer.clearLayers();
+            if (accuracyLayer) accuracyLayer.clearLayers();
+
+            const filteredReps = getFilteredReps();
+            filteredReps.forEach(rep => {
+                const sup = supervisors[rep.supId];
+                const zoneObj = zones[rep.zone] || { name: rep.zone === 'north' ? 'المنطقة الشمالية' : 'المنطقة الجنوبية', color: '#2563eb' };
+                const isAlert = rep.statusColor === 'red';
+                const markerColor = isAlert ? '#dc2626' : zoneObj.color;
+                // Simulated realistic GPS route trail leading to current location
+                const trailCoords = [
+                    [rep.lat - 0.012, rep.lng - 0.010],
+                    [rep.lat - 0.006, rep.lng - 0.003],
+                    [rep.lat, rep.lng]
+                ];
+                if (routesLayer) {
+                    L.polyline(trailCoords, {
+                        color: markerColor,
+                        weight: 3,
+                        opacity: 0.75,
+                        dashArray: '6, 6'
+                    }).addTo(routesLayer);
+                }
+
+                // GPS Accuracy Radius Circle (150 meters)
+                if (accuracyLayer) {
+                    L.circle([rep.lat, rep.lng], {
+                        radius: 150,
+                        color: markerColor,
+                        weight: 1,
+                        fillColor: markerColor,
+                        fillOpacity: 0.18
+                    }).addTo(accuracyLayer);
+                }
+
+                const iconHtml = `
+                    <div class="relative flex items-center justify-center ${isAlert ? 'pulse-marker' : ''}">
+                        <div style="background-color:${markerColor};" class="w-10 h-10 rounded-full border-2 border-white shadow-xl flex items-center justify-center text-white font-extrabold text-sm">
+                            ${rep.initial}
+                        </div>
+                        ${isAlert ? '<span class="absolute -top-1 -right-1 w-4 h-4 bg-red-600 border-2 border-white rounded-full"></span>' : ''}
+                    </div>
+                `;
+
+                const customIcon = L.divIcon({
+                    html: iconHtml,
+                    className: '',
+                    iconSize: [40, 40],
+                    iconAnchor: [20, 20]
+                });
+
+                const popupHtml = `
+                    <div class="text-right min-w-[200px] space-y-1.5">
+                        <div class="font-extrabold text-sm text-slate-900">${rep.name}</div>
+                        <div class="text-xs font-bold" style="color:${markerColor}">${sup ? sup.zoneName : zoneObj.name} • ${sup ? sup.name : 'غير محدد'}</div>
+                        <div class="text-[11px] text-slate-500 font-mono" dir="ltr">${rep.lat.toFixed(5)}, ${rep.lng.toFixed(5)}</div>
+                        <div class="text-xs text-slate-600">الحالة: <strong>${rep.status}</strong></div>
+                        <div class="text-xs text-slate-600">الزيارات: <strong>${rep.visitsDone} / ${rep.visitsTarget}</strong></div>
+                        <div class="text-xs text-emerald-700 font-bold">المبيعات: ${(rep.cashSales + rep.creditSales).toLocaleString('en-US')} ر.ي</div>
+                        <button onclick="openRepModal('${rep.id}')" class="mt-1 w-full py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold">فتح ملف المندوب</button>
+                    </div>
+                `;
+
+                L.marker([rep.lat, rep.lng], { icon: customIcon }).addTo(markersLayer).bindPopup(popupHtml);
+            });
+        }
+
+        function focusRepOnMap(repId) {
+            const rep = reps.find(r => r.id === repId);
+            if (!rep || !map) return;
+            map.flyTo([rep.lat, rep.lng], 14, { duration: 0.8 });
+            openRepModal(repId);
+        }
+
+        function openRepModal(repId) {
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+            const sup = supervisors[rep.supId];
+            const isNorth = rep.zone === 'north';
+
+            document.getElementById('modalRepAvatar').textContent = rep.initial;
+            document.getElementById('modalRepAvatar').className = `w-12 h-12 rounded-2xl ${isNorth ? 'bg-blue-600' : 'bg-emerald-600'} flex items-center justify-center font-extrabold text-xl`;
+            document.getElementById('modalRepName').textContent = rep.name;
+            document.getElementById('modalRepSub').textContent = `${sup.zoneName} • المشرف: ${sup.name}`;
+
+            document.getElementById('modalShiftStart').textContent = rep.shiftStart;
+            document.getElementById('modalShiftEnd').textContent = rep.shiftEnd;
+            const zMin = rep.zoneTravelMinutes || 0;
+            const cMin = rep.clientTravelMinutes || 0;
+            document.getElementById('modalTravelSummary').textContent = `${zMin} د / ${cMin} د`;
+            document.getElementById('modalGeofenceState').textContent = rep.perms.geofenceLock ? 'مفعّل (محمي)' : 'مفتوح';
+
+            document.getElementById('modalReceiptsCount').textContent = `${rep.receiptsCount} سند`;
+            document.getElementById('modalReceiptsAmount').textContent = `${rep.receiptsAmount.toLocaleString('en-US')} ر.ي`;
+            document.getElementById('modalExpensesAmount').textContent = `${rep.expensesAmount.toLocaleString('en-US')} ر.ي`;
+            document.getElementById('modalExpensesNote').textContent = rep.expensesNote;
+            document.getElementById('modalInvoicesCount').textContent = `${rep.invoicesCount} فاتورة`;
+            document.getElementById('modalInvoicesAmount').textContent = `${(rep.cashSales + rep.creditSales).toLocaleString('en-US')} ر.ي`;
+            document.getElementById('modalNetCollection').textContent = `${(rep.receiptsAmount - rep.expensesAmount).toLocaleString('en-US')} ر.ي`;
+
+            const tbody = document.getElementById('modalVisitsTableBody');
+            tbody.innerHTML = rep.visitLogs.map((v, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-bold text-navy-900">${v.client}</td>
+                    <td class="p-3 text-center font-bold text-emerald-700">${v.checkIn}</td>
+                    <td class="p-3 text-center font-bold ${v.checkOut.includes('لا يزال') ? 'text-blue-600 animate-pulse' : 'text-slate-600'}">${v.checkOut}</td>
+                    <td class="p-3 text-center font-bold text-blue-700">${v.invoice.toLocaleString('en-US')}</td>
+                    <td class="p-3 text-center font-bold text-teal-700">${v.receipt.toLocaleString('en-US')}</td>
+                    <td class="p-3 text-center">
+                        <button onclick="showClientStatement('${rep.id}', ${idx})" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition">
+                            عرض الكشف
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('clientStatementBox').classList.add('hidden');
+            document.getElementById('repDetailModal').classList.remove('hidden');
+        }
+
+        function showClientStatement(repId, visitIdx) {
+            const rep = reps.find(r => r.id === repId);
+            if (!rep || !rep.visitLogs[visitIdx]) return;
+            const v = rep.visitLogs[visitIdx];
+            const netToday = v.invoice - v.receipt;
+            const currentBal = v.prevBal + netToday;
+
+            document.getElementById('stmtClientName').textContent = v.client;
+            document.getElementById('stmtPrevBalance').textContent = `${v.prevBal.toLocaleString('en-US')} ر.ي`;
+            document.getElementById('stmtTodayMove').textContent = `+${v.invoice.toLocaleString('en-US')} / -${v.receipt.toLocaleString('en-US')}`;
+            document.getElementById('stmtCurrentBalance').textContent = `${currentBal.toLocaleString('en-US')} ر.ي`;
+            document.getElementById('clientStatementBox').classList.remove('hidden');
+        }
+
+        function closeRepModal() {
+            document.getElementById('repDetailModal').classList.add('hidden');
+        }
+
+        // 4. FILTERING & HELPERS
+        function getFilteredReps() {
+            if (currentSupervisorFilter === 'all') return reps;
+            return reps.filter(r => r.supId === currentSupervisorFilter);
+        }
+
+        function applySupervisorFilter() {
+            currentSupervisorFilter = document.getElementById('activeSupervisorFilter').value;
+            updateMapFilterButtons(currentSupervisorFilter);
+            renderAll();
+        }
+
+        function setMapFilter(filter) {
+            currentSupervisorFilter = filter;
+            document.getElementById('activeSupervisorFilter').value = filter;
+            updateMapFilterButtons(filter);
+            renderAll();
+        }
+
+        function updateMapFilterButtons(filter) {
+            document.querySelectorAll('.map-filter-btn').forEach(btn => {
+                btn.className = 'map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-navy-900 transition';
+            });
+            const activeBtn = document.getElementById(`mapFilter-${filter}`);
+            if (activeBtn) {
+                activeBtn.className = 'map-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-navy-900 shadow-sm transition';
+            }
+        }
+
+        // 4B. LOGIN GATE, PERMISSIONS & DASHBOARD RENDERERS
+        function openLoginGate() {
+            document.getElementById('loginErrorMsg').classList.add('hidden');
+            document.getElementById('loginModal').classList.remove('hidden');
+            switchGateTab(currentSession?.role === 'rep' ? 'rep' : 'supervisor');
+        }
+
+        function switchGateTab(role) {
+            const tabSup = document.getElementById('gateTabSupervisor');
+            const tabRep = document.getElementById('gateTabRep');
+            const form = document.querySelector('#loginModal form');
+
+            if (role === 'supervisor') {
+                tabSup.className = 'py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow transition';
+                tabRep.className = 'py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition';
+            } else {
+                tabRep.className = 'py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white shadow transition';
+                tabSup.className = 'py-2 rounded-xl text-xs font-extrabold text-slate-600 hover:text-navy-900 transition';
+            }
+            if (form) form.dataset.role = role;
+            document.getElementById('loginErrorMsg').classList.add('hidden');
+        }
+
+        function handlePortalLogin(event) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const role = form?.dataset.role || 'supervisor';
+            const username = document.getElementById('loginUsername').value.trim().toLowerCase();
+            const password = document.getElementById('loginPassword').value.trim();
+            const errBox = document.getElementById('loginErrorMsg');
+
+            const candidates = portalAccounts[role] || [];
+            const acc = candidates.find(a => String(a.username || '').toLowerCase() === username);
+
+            if (!acc || password !== (acc.pin || '1234')) {
+                errBox.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة للتبويب المحدد.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            currentSession = { role, id: acc.id, label: acc.label };
+            document.getElementById('currentUserLabel').textContent = acc.label;
+            errBox.classList.add('hidden');
+            document.getElementById('loginModal').classList.add('hidden');
+            document.getElementById('loginPassword').value = '';
+
+            if (role === 'supervisor') {
+                currentSupervisorFilter = acc.filter || 'all';
+                document.getElementById('activeSupervisorFilter').value = currentSupervisorFilter;
+                updateMapFilterButtons(currentSupervisorFilter);
+                switchMode('supervisor');
+            } else {
+                document.getElementById('repSelector').value = acc.id;
+                switchMode('rep');
+            }
+            renderAll();
+            showToast(`تم تسجيل الدخول: ${acc.label}`, 'success');
+        }
+
+        function quickLogin(role, id) {
+            switchGateTab(role);
+            const select = document.getElementById('loginAccountSelect');
+            if ([...select.options].some(o => o.value === id)) {
+                select.value = id;
+            }
+            syncLoginCredentialsFromSelect();
+            document.getElementById('loginModal').querySelector('form').requestSubmit();
+        }
+
+        function renderKPIs() {
+            const list = getFilteredReps();
+            const cash = list.reduce((s, r) => s + r.cashSales, 0);
+            const credit = list.reduce((s, r) => s + r.creditSales, 0);
+            const receipts = list.reduce((s, r) => s + r.receiptsAmount, 0);
+            const receiptsCount = list.reduce((s, r) => s + r.receiptsCount, 0);
+            const expenses = list.reduce((s, r) => s + r.expensesAmount, 0);
+            const invoicesCount = list.reduce((s, r) => s + r.invoicesCount, 0);
+            const visitsDone = list.reduce((s, r) => s + r.visitsDone, 0);
+            const visitsTarget = list.reduce((s, r) => s + r.visitsTarget, 0);
+            const pct = visitsTarget > 0 ? Math.min(100, Math.round((visitsDone / visitsTarget) * 100)) : 0;
+
+            const activeAlerts = alerts.filter(a => !a.resolved).length;
+            document.getElementById('topAlertCount').textContent = activeAlerts;
+            document.getElementById('sidebarAlertBadge').textContent = activeAlerts;
+            document.getElementById('kpiAlerts').textContent = activeAlerts;
+
+            document.getElementById('kpiTotalSales').textContent = `${(cash + credit).toLocaleString('en-US')} ر.ي`;
+            document.getElementById('kpiCashSales').textContent = cash.toLocaleString('en-US');
+            document.getElementById('kpiCreditSales').textContent = credit.toLocaleString('en-US');
+            document.getElementById('kpiTotalCollection').textContent = `${receipts.toLocaleString('en-US')} ر.ي`;
+            document.getElementById('kpiReceiptsCount').textContent = `${receiptsCount} سند`;
+            document.getElementById('kpiVisits').textContent = `${visitsDone} / ${visitsTarget}`;
+            document.getElementById('kpiVisitsBar').style.width = `${pct}%`;
+            document.getElementById('kpiExpensesTotal').textContent = `${expenses.toLocaleString('en-US')} ر.ي`;
+            document.getElementById('kpiInvoicesCount').textContent = `${invoicesCount} فاتورة`;
+        }
+
+        function renderRepsCards() {
+            const grid = document.getElementById('repsCardsGrid');
+            const list = getFilteredReps();
+            const colorMap = {
+                emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                blue: 'bg-blue-100 text-blue-700 border-blue-200',
+                amber: 'bg-amber-100 text-amber-700 border-amber-200',
+                red: 'bg-red-100 text-red-700 border-red-200'
+            };
+
+            grid.innerHTML = list.map(rep => {
+                const sup = supervisors[rep.supId] || { name: 'غير محدد', zoneName: rep.zone === 'north' ? 'شمالية' : 'جنوبية' };
+                const totalSales = rep.cashSales + rep.creditSales;
+                return `
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3 hover:shadow-md transition">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl ${rep.zone === 'north' ? 'bg-blue-600' : 'bg-emerald-600'} text-white flex items-center justify-center font-extrabold">${rep.initial}</div>
+                                <div>
+                                    <div class="font-extrabold text-sm text-navy-900">${rep.name}</div>
+                                    <div class="text-[11px] text-slate-500">${sup.zoneName} • ${sup.name}</div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border ${colorMap[rep.statusColor] || colorMap.blue}">${rep.status}</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl">
+                            <div><span class="text-slate-500">الزيارات:</span> <strong class="text-navy-900">${rep.visitsDone}/${rep.visitsTarget}</strong></div>
+                            <div><span class="text-slate-500">المبيعات:</span> <strong class="text-emerald-700">${totalSales.toLocaleString('en-US')}</strong></div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 pt-1">
+                            <button type="button" onclick="focusRepOnMap('${rep.id}')" class="flex-1 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition">
+                                <i class="fa-solid fa-location-crosshairs ml-1"></i> تتبع وملف
+                            </button>
+                            <span class="px-2.5 py-2 rounded-xl text-[11px] font-bold ${rep.perms.geofenceLock ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
+                                ${rep.perms.geofenceLock ? 'قفل مفعّل' : 'مفتوح'}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleRepPerm(repId, key) {
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+            rep.perms[key] = !rep.perms[key];
+            renderAll();
+            showToast(`تم تحديث صلاحية (${key}) للمندوب ${rep.name}`, 'info');
+        }
+
+        function bulkToggleGeofence(enabled) {
+            getFilteredReps().forEach(rep => {
+                rep.perms.geofenceLock = enabled;
+            });
+            renderAll();
+            showToast(enabled ? 'تم تفعيل قفل المنطقة للمندوبين المحددين' : 'تم فك قفل المنطقة للمندوبين المحددين', enabled ? 'success' : 'warning');
+        }
+
+        function renderPermissionsTable() {
+            const tbody = document.getElementById('permissionsTableBody');
+            const permKeys = ['geofenceLock', 'routeOnly', 'creditSales', 'addClient', 'discount', 'afterHours'];
+            tbody.innerHTML = getFilteredReps().map(rep => `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-3 font-extrabold text-navy-900">
+                        ${rep.name}
+                        <span class="block text-[10px] font-bold ${rep.zone === 'north' ? 'text-blue-600' : 'text-emerald-600'}">${rep.zone === 'north' ? 'المنطقة الشمالية' : 'المنطقة الجنوبية'}</span>
+                    </td>
+                    ${permKeys.map(k => `
+                        <td class="p-3 text-center">
+                            <button type="button" onclick="toggleRepPerm('${rep.id}', '${k}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${rep.perms[k] ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}">
+                                ${rep.perms[k] ? 'مفعّل' : 'موقوف'}
+                            </button>
+                        </td>
+                    `).join('')}
+                </tr>
+            `).join('');
+        }
+
+        function renderReportsTable() {
+            const tbody = document.getElementById('reportsTableBody');
+            tbody.innerHTML = getFilteredReps().map(rep => {
+                const sup = supervisors[rep.supId];
+                const badgeClass = rep.reportStatus === 'معتمد'
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : rep.reportStatus === 'يحتاج مراجعة'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-amber-100 text-amber-700';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3 font-extrabold text-navy-900">${rep.name}</td>
+                        <td class="p-3 text-slate-600">${rep.zone === 'north' ? 'شمالية' : 'جنوبية'} • ${sup ? sup.name : '-'}</td>
+                        <td class="p-3 text-center font-bold">${rep.visitsDone}/${rep.visitsTarget}</td>
+                        <td class="p-3 text-center font-bold text-emerald-700">${rep.cashSales.toLocaleString('en-US')}</td>
+                        <td class="p-3 text-center font-bold text-blue-700">${rep.creditSales.toLocaleString('en-US')}</td>
+                        <td class="p-3 text-center font-bold text-rose-700">${rep.returns.toLocaleString('en-US')}</td>
+                        <td class="p-3 text-slate-600 max-w-[200px] truncate">${rep.lastNote}</td>
+                        <td class="p-3 text-center"><span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${badgeClass}">${rep.reportStatus}</span></td>
+                        <td class="p-3 text-center space-x-1 space-x-reverse whitespace-nowrap">
+                            <button type="button" onclick="updateReportStatus('${rep.id}', 'معتمد')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold">اعتماد</button>
+                            <button type="button" onclick="openRepModal('${rep.id}')" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[10px] font-bold">تفاصيل</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 5. RENDERING FUNCTIONS
+        function renderAll() {
+            ensureDefaultSeedData();
+            syncPortalAccounts();
+            populateRepSelector();
+            saveStateToBrowser();
+            renderKPIs();
+            renderMapMarkers();
+            renderRepsCards();
+            renderPermissionsTable();
+            renderReportsTable();
+            renderAlertsList();
+            renderTeamManagement();
+            renderRepPhone();
+        }
+
+        function addSupervisor(event) {
+            event.preventDefault();
+            const name = document.getElementById('newSupName').value.trim();
+            const zone = document.getElementById('newSupZone').value;
+            const username = document.getElementById('newSupUsername').value.trim();
+            if (!name || !username) return;
+
+            const id = 'sup' + Date.now().toString().slice(-5);
+            const zoneObj = zones[zone] || { name: zone === 'north' ? 'المنطقة الشمالية' : 'المنطقة الجنوبية', color: '#2563eb' };
+            supervisors[id] = {
+                id,
+                name,
+                zone,
+                zoneName: zoneObj.name,
+                color: zoneObj.color,
+                username
+            };
+
+            document.getElementById('newSupName').value = '';
+            document.getElementById('newSupUsername').value = '';
+            renderAll();
+            showToast(`تمت إضافة المشرف ${name} بنجاح`, 'success');
+        }
+
+        function deleteSupervisor(supId) {
+            const supKeys = Object.keys(supervisors);
+            if (supKeys.length <= 1) {
+                showToast('يجب الإبقاء على مشرف واحد على الأقل في النظام', 'warning');
+                return;
+            }
+            const sup = supervisors[supId];
+            const fallbackSupId = supKeys.find(k => k !== supId);
+            reps.forEach(r => {
+                if (r.supId === supId) {
+                    r.supId = fallbackSupId;
+                    r.zone = supervisors[fallbackSupId].zone;
+                }
+            });
+            delete supervisors[supId];
+            if (currentSupervisorFilter === supId) currentSupervisorFilter = 'all';
+            renderAll();
+            showToast(`تم حذف المشرف ${sup?.name || ''} ونقل مندوبيه إلى ${supervisors[fallbackSupId].name}`, 'warning');
+        }
+
+        function addRepresentative(event) {
+            event.preventDefault();
+            const name = document.getElementById('newRepName').value.trim();
+            const supId = document.getElementById('newRepSupervisor').value;
+            const zone = document.getElementById('newRepZone').value;
+            const target = Math.max(1, parseInt(document.getElementById('newRepTarget').value, 10) || 10);
+            const username = document.getElementById('newRepUsername').value.trim();
+            if (!name || !supervisors[supId]) return;
+
+            const initial = name.trim().charAt(0) || 'م';
+            const latOffset = (Math.random() - 0.5) * 0.03;
+            const lngOffset = (Math.random() - 0.5) * 0.04;
+            const zoneObj = zones[zone] || { lat: 15.358, lng: 44.208 };
+            const newRep = {
+                id: 'r' + Date.now().toString().slice(-5),
+                name,
+                initial,
+                username,
+                supId,
+                zone,
+                status: 'في الطريق',
+                statusColor: 'blue',
+                lat: zoneObj.lat + latOffset,
+                lng: zoneObj.lng + lngOffset,
+                visitsDone: 0,
+                visitsTarget: target,
+                cashSales: 0,
+                creditSales: 0,
+                returns: 0,
+                receiptsCount: 0,
+                receiptsAmount: 0,
+                expensesAmount: 0,
+                expensesNote: 'بداية الدوام',
+                invoicesCount: 0,
+                shiftStart: new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' }),
+                shiftEnd: 'مستمر حالياً',
+                visitLogs: [],
+                lastNote: 'تمت الإضافة حديثاً',
+                reportStatus: 'قيد المراجعة',
+                perms: { geofenceLock: true, routeOnly: true, creditSales: true, addClient: false, discount: false, afterHours: false }
+            };
+
+            reps.push(newRep);
+            document.getElementById('newRepName').value = '';
+            document.getElementById('newRepUsername').value = '';
+            renderAll();
+            showToast(`تمت إضافة المندوب ${name} بنجاح`, 'success');
+        }
+
+        function deleteRepresentative(repId) {
+            const rep = reps.find(r => r.id === repId);
+            reps = reps.filter(r => r.id !== repId);
+            alerts = alerts.filter(a => a.repId !== repId);
+            renderAll();
+            showToast(`تم حذف المندوب ${rep?.name || ''}`, 'warning');
+        }
+
+        function addZone(event) {
+            event.preventDefault();
+            const name = document.getElementById('newZoneName').value.trim();
+            const color = document.getElementById('newZoneColor').value || '#2563eb';
+            if (!name) return;
+
+            const id = 'zone_' + Date.now().toString().slice(-5);
+            const shortName = name.replace(/^المنطقة\s+/, '').trim() || name;
+            const offset = (Object.keys(zones).length % 3) * 0.025;
+            zones[id] = {
+                id,
+                name,
+                shortName,
+                color,
+                lat: 15.355 + offset,
+                lng: 44.215 + offset
+            };
+
+            document.getElementById('newZoneName').value = '';
+            renderAll();
+            showToast(`تمت إضافة المنطقة "${name}" بنجاح`, 'success');
+        }
+
+        function deleteZone(zoneId) {
+            const keys = Object.keys(zones);
+            if (keys.length <= 1) {
+                showToast('يجب الإبقاء على منطقة واحدة على الأقل', 'warning');
+                return;
+            }
+            const fallbackId = keys.find(k => k !== zoneId);
+            const removed = zones[zoneId];
+            reps.forEach(r => {
+                if (r.zone === zoneId) r.zone = fallbackId;
+            });
+            Object.values(supervisors).forEach(s => {
+                if (s.zone === zoneId) {
+                    s.zone = fallbackId;
+                    s.zoneName = zones[fallbackId].name;
+                    s.color = zones[fallbackId].color;
+                }
+            });
+            delete zones[zoneId];
+            renderAll();
+            showToast(`تم حذف المنطقة "${removed?.name || ''}" ونقل المرتبطين بها`, 'warning');
+        }
+
+        function renderTeamManagement() {
+            const supListEl = document.getElementById('supervisorsTeamList');
+            const repTableEl = document.getElementById('repsTeamTableBody');
+            const zoneListEl = document.getElementById('zonesTeamList');
+            if (!supListEl || !repTableEl) return;
+
+            const supEntries = Object.values(supervisors);
+            const zoneEntries = Object.values(zones);
+            const supBadge = document.getElementById('teamSupCountBadge');
+            const repBadge = document.getElementById('teamRepCountBadge');
+            const zoneBadge = document.getElementById('teamZoneCountBadge');
+            if (supBadge) supBadge.textContent = `المشرفون: ${supEntries.length}`;
+            if (repBadge) repBadge.textContent = `المندوبون: ${reps.length}`;
+            if (zoneBadge) zoneBadge.textContent = `المناطق: ${zoneEntries.length}`;
+
+            if (zoneListEl) {
+                zoneListEl.innerHTML = zoneEntries.map(z => {
+                    const repCount = reps.filter(r => r.zone === z.id).length;
+                    const supCount = supEntries.filter(s => s.zone === z.id).length;
+                    return `
+                        <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-4 h-4 rounded-full shrink-0" style="background:${z.color}"></span>
+                                <div>
+                                    <div class="font-extrabold text-sm text-navy-900">${z.name}</div>
+                                    <div class="text-[11px] text-slate-500">${supCount} مشرف • ${repCount} مندوب</div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="deleteZone('${z.id}')" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-xs font-bold transition">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            supListEl.innerHTML = supEntries.map(sup => {
+                const count = reps.filter(r => r.supId === sup.id).length;
+                return `
+                    <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="font-extrabold text-sm text-navy-900">${sup.name}</div>
+                            <div class="text-[11px] font-bold ${sup.zone === 'north' ? 'text-blue-600' : 'text-emerald-600'}">${sup.zoneName} • ${count} مندوبين</div>
+                            <div class="text-[10px] text-slate-500 font-mono" dir="ltr">${sup.username || ''}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="openPasswordModal('supervisor', '${sup.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-xs font-bold transition" title="تغيير كلمة المرور">
+                                <i class="fa-solid fa-key"></i>
+                            </button>
+                            <button type="button" onclick="deleteSupervisor('${sup.id}')" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-xs font-bold transition">
+                                <i class="fa-solid fa-trash ml-1"></i> حذف
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            repTableEl.innerHTML = reps.map(rep => {
+                const sup = supervisors[rep.supId];
+                const zoneObj = zones[rep.zone];
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-3 font-extrabold text-navy-900">${rep.name}</td>
+                        <td class="p-3 text-slate-600">${sup ? sup.name : '-'}</td>
+                        <td class="p-3 text-center">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rep.zone === 'north' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}">
+                                ${zoneObj ? zoneObj.shortName : (rep.zone === 'north' ? 'شمالية' : 'جنوبية')}
+                            </span>
+                        </td>
+                        <td class="p-3 text-center font-bold">${rep.visitsDone}/${rep.visitsTarget}</td>
+                        <td class="p-3 text-center space-x-1 space-x-reverse whitespace-nowrap">
+                            <button type="button" onclick="openPasswordModal('rep', '${rep.id}')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 text-[11px] font-bold transition">
+                                <i class="fa-solid fa-key ml-1"></i> كلمة المرور
+                            </button>
+                            <button type="button" onclick="deleteRepresentative('${rep.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-[11px] font-bold transition">
+                                <i class="fa-solid fa-trash ml-1"></i> حذف
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openPasswordModal(role, id) {
+            const errBox = document.getElementById('pwdErrorMsg');
+            errBox.classList.add('hidden');
+            document.getElementById('pwdTargetRole').value = role;
+            document.getElementById('pwdTargetId').value = id;
+            document.getElementById('pwdNewInput').value = '';
+            document.getElementById('pwdConfirmInput').value = '';
+
+            if (role === 'supervisor') {
+                const sup = supervisors[id];
+                if (!sup) return;
+                document.getElementById('passwordModalSubtitle').textContent = `المشرف: ${sup.name} (${sup.zoneName})`;
+                document.getElementById('pwdTargetUsername').value = sup.username || `sup.${sup.id}`;
+            } else {
+                const rep = reps.find(r => r.id === id);
+                if (!rep) return;
+                document.getElementById('passwordModalSubtitle').textContent = `المندوب: ${rep.name}`;
+                document.getElementById('pwdTargetUsername').value = rep.username || `rep.${rep.id}`;
+            }
+            document.getElementById('passwordModal').classList.remove('hidden');
+        }
+
+        function closePasswordModal() {
+            document.getElementById('passwordModal').classList.add('hidden');
+        }
+
+        function saveUserPassword(event) {
+            event.preventDefault();
+            const role = document.getElementById('pwdTargetRole').value;
+            const id = document.getElementById('pwdTargetId').value;
+            const newPwd = document.getElementById('pwdNewInput').value.trim();
+            const confirmPwd = document.getElementById('pwdConfirmInput').value.trim();
+            const errBox = document.getElementById('pwdErrorMsg');
+
+            if (newPwd.length < 4) {
+                errBox.textContent = 'كلمة المرور يجب أن تكون 4 أحرف أو أرقام على الأقل.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+            if (newPwd !== confirmPwd) {
+                errBox.textContent = 'كلمتا المرور غير متطابقتين.';
+                errBox.classList.remove('hidden');
+                return;
+            }
+
+            if (role === 'supervisor' && supervisors[id]) {
+                supervisors[id].password = newPwd;
+                customPasswords[`sup:${id}`] = newPwd;
+            } else if (role === 'rep') {
+                const rep = reps.find(r => r.id === id);
+                if (rep) {
+                    rep.password = newPwd;
+                    customPasswords[`rep:${id}`] = newPwd;
+                }
+            }
+
+            closePasswordModal();
+            renderAll();
+            showToast('تم تحديث كلمة المرور وحفظها دون حذف أي بيانات', 'success');
+        }
+
+        function updateReportStatus(repId, status) {
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+            rep.reportStatus = status;
+            showToast(`تم تغيير حالة تقرير ${rep.name} إلى: ${status}`, status === 'معتمد' ? 'success' : 'warning');
+            renderReportsTable();
+        }
+
+        function renderAlertsList() {
+            const container = document.getElementById('alertsListContainer');
+            if (alerts.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-slate-400 font-bold"><i class="fa-solid fa-shield-check text-3xl mb-2 block text-emerald-500"></i>لا توجد تنبيهات مخالفات حالياً</div>`;
+                return;
+            }
+            container.innerHTML = alerts.map(a => `
+                <div class="p-4 rounded-2xl border ${a.resolved ? 'bg-slate-50 border-slate-200 opacity-70' : 'bg-red-50/70 border-red-200'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl ${a.resolved ? 'bg-slate-200 text-slate-500' : 'bg-red-600 text-white'} flex items-center justify-center shrink-0">
+                            <i class="fa-solid ${a.resolved ? 'fa-check' : 'fa-triangle-exclamation'}"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h4 class="font-extrabold text-sm ${a.resolved ? 'text-slate-700' : 'text-red-800'}">${a.type} — ${a.repName}</h4>
+                                <span class="text-[11px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">${a.time}</span>
+                            </div>
+                            <p class="text-xs ${a.resolved ? 'text-slate-500' : 'text-red-700'} mt-1 leading-relaxed">${a.message}</p>
+                        </div>
+                    </div>
+                    ${!a.resolved ? `
+                        <button onclick="resolveAlert('${a.id}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-red-200 text-emerald-700 text-xs font-bold shrink-0 transition">
+                            تمت المعالجة
+                        </button>
+                    ` : '<span class="text-xs font-bold text-emerald-600 shrink-0">تمت المعالجة</span>'}
+                </div>
+            `).join('');
+        }
+
+        function resolveAlert(alertId) {
+            const alert = alerts.find(a => a.id === alertId);
+            if (alert) {
+                alert.resolved = true;
+                renderAll();
+                showToast('تم وضع علامة تمت المعالجة على التنبيه', 'success');
+            }
+        }
+
+        function clearResolvedAlerts() {
+            alerts = alerts.filter(a => !a.resolved);
+            renderAll();
+        }
+
+        // 6. REPRESENTATIVE MOBILE APP SIMULATOR LOGIC
+        function populateRepSelector() {
+            const sel = document.getElementById('repSelector');
+            sel.innerHTML = reps.map(r => {
+                const zName = r.zone === 'north' ? 'الشمالية' : 'الجنوبية';
+                return `<option value="${r.id}">${r.name} — (المنطقة ${zName})</option>`;
+            }).join('');
+        }
+
+        function renderRepPhone() {
+            const repId = document.getElementById('repSelector').value || reps[0].id;
+            const rep = reps.find(r => r.id === repId);
+            const sup = supervisors[rep.supId];
+            const isNorth = rep.zone === 'north';
+
+            // Header Info
+            document.getElementById('phoneRepName').textContent = rep.name;
+            document.getElementById('phoneRepZone').textContent = `${sup.zoneName} • إشراف ${sup.name}`;
+            const avatar = document.getElementById('phoneRepAvatar');
+            avatar.textContent = rep.initial;
+            avatar.className = `w-12 h-12 rounded-2xl ${isNorth ? 'bg-blue-600' : 'bg-emerald-600'} flex items-center justify-center text-white font-extrabold text-lg shadow`;
+
+            // Zone Lock Pill
+            const lockPill = document.getElementById('phoneZoneLockPill');
+            if (rep.perms.geofenceLock) {
+                lockPill.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';
+                lockPill.innerHTML = '<i class="fa-solid fa-lock"></i> محمي';
+            } else {
+                lockPill.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/30';
+                lockPill.innerHTML = '<i class="fa-solid fa-lock-open"></i> مفتوح';
+            }
+
+            // Permissions Summary Badges
+            const permBadges = document.getElementById('repPermSummaryBadges');
+            const badge = (label, active) => `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}"><i class="fa-solid ${active ? 'fa-check' : 'fa-xmark'} ml-1"></i>${label}</span>`;
+            permBadges.innerHTML =
+                badge('قفل المنطقة', rep.perms.geofenceLock) +
+                badge('خط السير فقط', rep.perms.routeOnly) +
+                badge('البيع الآجل', rep.perms.creditSales) +
+                badge('إضافة عميل', rep.perms.addClient);
+
+            // Credit Sales Input Permission Enforcement
+            const creditInput = document.getElementById('inputCredit');
+            const creditLockLabel = document.getElementById('creditLockLabel');
+            if (!rep.perms.creditSales) {
+                creditInput.disabled = true;
+                creditInput.value = 0;
+                creditLockLabel.classList.remove('hidden');
+            } else {
+                creditInput.disabled = false;
+                creditLockLabel.classList.add('hidden');
+            }
+
+            // Discount Entry Permission Enforcement
+            const discountInput = document.getElementById('inputDiscount');
+            const discountLockLabel = document.getElementById('discountLockLabel');
+            if (!rep.perms.discount) {
+                discountInput.disabled = true;
+                discountInput.value = 0;
+                discountLockLabel.classList.remove('hidden');
+            } else {
+                discountInput.disabled = false;
+                discountLockLabel.classList.add('hidden');
+            }
+
+            // Add Client Button Permission Enforcement
+            const btnAddClient = document.getElementById('btnAddClientField');
+            if (!rep.perms.addClient) {
+                btnAddClient.className = 'text-[11px] font-bold text-slate-400 cursor-not-allowed flex items-center gap-1';
+                btnAddClient.innerHTML = '<i class="fa-solid fa-lock"></i> إضافة عميل (موقوف)';
+            } else {
+                btnAddClient.className = 'text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1';
+                btnAddClient.innerHTML = '<i class="fa-solid fa-plus-circle"></i> عميل جديد';
+            }
+
+            // Violation Button Label
+            const otherZoneName = isNorth ? 'المنطقة الجنوبية' : 'المنطقة الشمالية';
+            document.getElementById('violationBtnLabel').textContent = `محاكاة محاولة دخول ${otherZoneName}!`;
+
+            // Filter Customers based on routeOnly permission
+            const availableCustomers = rep.perms.routeOnly ? customers.filter(c => c.zone === rep.zone) : customers;
+            const select = document.getElementById('phoneClientSelect');
+            select.innerHTML = availableCustomers.map(c => `<option value="${c.id}">${c.name} ${c.zone !== rep.zone ? '(خارج منطقتك!)' : ''}</option>`).join('');
+
+            document.getElementById('routeCountBadge').textContent = `${availableCustomers.length} عملاء`;
+            document.getElementById('phoneCustomersList').innerHTML = availableCustomers.map(c => `
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+                    <span class="font-bold text-slate-800 truncate flex-1">${c.name}</span>
+                    <button type="button" onclick="openPhoneClientStatement('${c.id}')" class="px-2 py-0.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shrink-0 transition">
+                        كشف حساب
+                    </button>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${c.zone === 'north' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}">
+                        ${c.zone === 'north' ? 'شمالية' : 'جنوبية'}
+                    </span>
+                </div>
+            `).join('');
+
+            // Hide alert banner and statement box when switching reps
+            document.getElementById('phoneAlertBanner').classList.add('hidden');
+            document.getElementById('phoneClientStatementBox').classList.add('hidden');
+            renderShiftAndTravelStats(rep);
+            switchRepDocTab(currentRepDocTab);
+            renderRepDocumentsList(rep);
+        }
+
+        function renderShiftAndTravelStats(rep) {
+            if (!rep) return;
+            document.getElementById('phoneShiftStart').textContent = rep.shiftStart || '--';
+            document.getElementById('phoneShiftEnd').textContent = rep.shiftEnd || 'مستمر حالياً';
+            const zMin = rep.zoneTravelMinutes || 0;
+            const cMin = rep.clientTravelMinutes || 0;
+            document.getElementById('phoneZoneTravelMin').textContent = `${zMin} د`;
+            document.getElementById('phoneClientTravelMin').textContent = `${cMin} د`;
+            const totalMin = zMin + cMin;
+            const hrs = Math.floor(totalMin / 60);
+            const rem = totalMin % 60;
+            document.getElementById('phoneShiftDuration').textContent = `تنقل: ${hrs > 0 ? hrs + ' س ' : ''}${rem} د`;
+        }
+
+        function startRepShift() {
+            const repId = document.getElementById('repSelector').value;
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+            rep.shiftStart = new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+            rep.shiftEnd = 'مستمر حالياً';
+            rep.status = 'في الطريق';
+            rep.statusColor = 'blue';
+            renderAll();
+            showToast(`تم تسجيل بداية دوام ${rep.name} (${rep.shiftStart})`, 'success');
+        }
+
+        function recordTravelLeg() {
+            const repId = document.getElementById('repSelector').value;
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+            const clientId = document.getElementById('phoneClientSelect').value;
+            const client = customers.find(c => c.id === clientId);
+            const isCrossZone = client && client.zone !== rep.zone;
+
+            if (isCrossZone) {
+                rep.zoneTravelMinutes = (rep.zoneTravelMinutes || 0) + 25;
+                showToast(`تم احتساب 25 دقيقة تنقل بين المناطق للمندوب ${rep.name}`, 'warning');
+            } else {
+                rep.clientTravelMinutes = (rep.clientTravelMinutes || 0) + 12;
+                showToast(`تم احتساب 12 دقيقة تنقل بين العملاء للمندوب ${rep.name}`, 'info');
+            }
+            renderAll();
+        }
+
+        function endRepShift() {
+            const repId = document.getElementById('repSelector').value;
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+            rep.shiftEnd = new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+            rep.status = 'متوقف';
+            rep.statusColor = 'amber';
+            renderAll();
+            showToast(`تم تسجيل نهاية دوام ${rep.name} (${rep.shiftEnd})`, 'success');
+        }
+
+        function switchRepDocTab(type) {
+            currentRepDocTab = type;
+            const labels = {
+                invoice: { btn: 'حفظ فاتورة المبيعات', amount: 'قيمة الفاتورة', showPay: true },
+                receipt: { btn: 'حفظ سند القبض', amount: 'مبلغ القبض', showPay: false },
+                return: { btn: 'تسجيل المرتجع', amount: 'قيمة المرتجع', showPay: false },
+                discount: { btn: 'اعتماد قيد الخصم', amount: 'مبلغ الخصم', showPay: false }
+            };
+            document.querySelectorAll('.rep-doc-tab').forEach(btn => {
+                btn.className = 'rep-doc-tab py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 transition';
+            });
+            const activeBtn = document.getElementById(`docTab-${type}`);
+            if (activeBtn) activeBtn.className = 'rep-doc-tab py-1.5 px-2 rounded-xl bg-blue-600 text-white transition';
+
+            const cfg = labels[type] || labels.invoice;
+            document.getElementById('docAmountLabel').textContent = cfg.amount;
+            document.getElementById('btnSubmitDoc').textContent = cfg.btn;
+            const payWrap = document.getElementById('docPayTypeWrap');
+            if (payWrap) payWrap.classList.toggle('hidden', !cfg.showPay);
+        }
+
+        function submitRepDocument() {
+            const repId = document.getElementById('repSelector').value;
+            const rep = reps.find(r => r.id === repId);
+            if (!rep) return;
+
+            const amount = Math.max(0, Number(document.getElementById('docAmount').value) || 0);
+            const note = document.getElementById('docNote').value.trim() || 'سند ميداني';
+            const payType = document.getElementById('docPayType')?.value || 'cash';
+
+            if (amount <= 0) {
+                showToast('يرجى إدخال مبلغ صحيح أكبر من صفر', 'warning');
+                return;
+            }
+
+            if (currentRepDocTab === 'invoice') {
+                rep.invoicesCount = (rep.invoicesCount || 0) + 1;
+                if (payType === 'credit') {
+                    if (!rep.perms.creditSales) {
+                        showToast('البيع الآجل موقوف لهذا المندوب من المشرف', 'warning');
+                        return;
+                    }
+                    rep.creditSales += amount;
+                } else {
+                    rep.cashSales += amount;
+                }
+            } else if (currentRepDocTab === 'receipt') {
+                rep.receiptsCount = (rep.receiptsCount || 0) + 1;
+                rep.receiptsAmount += amount;
+            } else if (currentRepDocTab === 'return') {
+                rep.returns = (rep.returns || 0) + amount;
+            } else if (currentRepDocTab === 'discount') {
+                if (!rep.perms.discount) {
+                    showToast('قيد الخصم موقوف لهذا المندوب من المشرف', 'warning');
+                    return;
+                }
+                rep.cashSales = Math.max(0, rep.cashSales - amount);
+            }
+
+            rep.documents = rep.documents || [];
+            rep.documents.unshift({
+                type: currentRepDocTab,
+                amount,
+                payType,
+                note,
+                time: new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' })
+            });
+            rep.lastNote = `${note} (${amount.toLocaleString('en-US')} ر.ي)`;
+            document.getElementById('docNote').value = '';
+            renderAll();
+            showToast('تم حفظ السند وتحديث البيانات دون حذف أي سجل سابق', 'success');
+        }
+
+        function renderRepDocumentsList(rep) {
+            const box = document.getElementById('phoneRecentDocsList');
+            const totals = document.getElementById('phoneRepLedgerTotals');
+            if (!box || !rep) return;
+
+            const docs = rep.documents || [];
+            const typeNames = { invoice: 'فاتورة', receipt: 'قبض', return: 'مرتجع', discount: 'خصم' };
+            if (totals) {
+                totals.textContent = `نقد: ${rep.cashSales.toLocaleString('en-US')} • قبض: ${rep.receiptsAmount.toLocaleString('en-US')}`;
+            }
+            if (docs.length === 0) {
+                box.innerHTML = '<div class="text-slate-400">لا توجد سندات مسجلة اليوم بعد</div>';
+                return;
+            }
+            box.innerHTML = docs.slice(0, 5).map(d => `
+                <div class="flex items-center justify-between bg-slate-50 px-2 py-1 rounded-lg">
+                    <span class="font-bold text-navy-900">${typeNames[d.type] || d.type}: ${d.amount.toLocaleString('en-US')}</span>
+                    <span class="text-slate-500 truncate max-w-[120px]">${d.note} • ${d.time}</span>
+                </div>
+            `).join('');
+        }
+
+        function exportMasarJSON() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                supervisors,
+                zones,
+                customers,
+                reps,
+                alerts,
+                customPasswords
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `masar_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('تم تصدير النسخة الاحتياطية JSON بنجاح', 'success');
+        }
+
+        function importMasarJSON(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(String(reader.result || '{}'));
+                    if (data.supervisors) supervisors = { ...supervisors, ...data.supervisors };
+                    if (data.zones) zones = { ...zones, ...data.zones };
+                    if (Array.isArray(data.customers)) {
+                        const custById = new Map(customers.map(c => [c.id, c]));
+                        data.customers.forEach(c => custById.set(c.id, c));
+                        customers.length = 0;
+                        customers.push(...Array.from(custById.values()));
+                    }
+                    if (data.customPasswords && typeof data.customPasswords === 'object') {
+                        customPasswords = { ...customPasswords, ...data.customPasswords };
+                    }
+                    if (Array.isArray(data.reps)) {
+                        const mapById = new Map(reps.map(r => [r.id, r]));
+                        data.reps.forEach(r => mapById.set(r.id, r));
+                        reps = Array.from(mapById.values());
+                    }
+                    if (Array.isArray(data.alerts)) {
+                        const alertById = new Map(alerts.map(a => [a.id, a]));
+                        data.alerts.forEach(a => alertById.set(a.id, a));
+                        alerts = Array.from(alertById.values());
+                    }
+                    renderAll();
+                    showToast('تم دمج بيانات JSON بنجاح دون حذف السجلات السابقة', 'success');
+                } catch (e) {
+                    showToast('تعذر قراءة ملف JSON المحدد', 'warning');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function switchMode(mode) {
+            const supView = document.getElementById('supervisorView');
+            const repView = document.getElementById('repView');
+            const btnSup = document.getElementById('btnModeSupervisor');
+            const btnRep = document.getElementById('btnModeRep');
+            if (mode === 'rep') {
+                supView.classList.add('hidden');
+                repView.classList.remove('hidden');
+                btnRep.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all bg-blue-600 text-white shadow';
+                btnSup.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all text-slate-300 hover:text-white';
+                renderRepPhone();
+            } else {
+                repView.classList.add('hidden');
+                supView.classList.remove('hidden');
+                btnSup.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all bg-blue-600 text-white shadow';
+                btnRep.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all text-slate-300 hover:text-white';
+                if (map) setTimeout(() => map.invalidateSize(), 150);
+            }
+        }
+
+        function switchSupervisorTab(tab) {
+            document.querySelectorAll('.sup-tab').forEach(btn => {
+                btn.className = 'sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap text-slate-300 hover:bg-navy-800 hover:text-white';
+            });
+            const activeTab = document.getElementById(`tab-${tab}`);
+            if (activeTab) activeTab.className = 'sup-tab flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-bold transition whitespace-nowrap bg-blue-600 text-white shadow';
+
+            document.querySelectorAll('.sup-content').forEach(sec => sec.classList.add('hidden'));
+            const activeSec = document.getElementById(`content-${tab}`);
+            if (activeSec) activeSec.classList.remove('hidden');
+            if (tab === 'dashboard' && map) setTimeout(() => map.invalidateSize(), 150);
+        }
+
+        function repCheckIn() {
+            const rep = reps.find(r => r.id === document.getElementById('repSelector').value);
+            if (!rep) return;
+            rep.status = 'في زيارة';
+            rep.statusColor = 'emerald';
+            document.getElementById('phoneGpsStatus').textContent = `تم تسجيل الحضور (${new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' })})`;
+            renderAll();
+            showToast(`تم تسجيل حضور ${rep.name}`, 'success');
+        }
+
+        function simulateCrossZoneAttempt() {
+            const rep = reps.find(r => r.id === document.getElementById('repSelector').value);
+            if (!rep) return;
+            const otherZone = rep.zone === 'north' ? 'المنطقة الجنوبية' : 'المنطقة الشمالية';
+            alerts.unshift({
+                id: 'a' + Date.now(),
+                repId: rep.id,
+                repName: rep.name,
+                zone: rep.zone === 'north' ? 'المنطقة الشمالية' : 'المنطقة الجنوبية',
+                type: 'محاولة تجاوز منطقة',
+                message: `محاولة دخول ${otherZone} بواسطة ${rep.name}.`,
+                time: new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' }),
+                resolved: false
+            });
+            if (rep.perms.geofenceLock) {
+                rep.status = 'تنبيه: خارج النطاق!';
+                rep.statusColor = 'red';
+            }
+            renderAll();
+            showToast(`تم تسجيل تنبيه تجاوز النطاق للمندوب ${rep.name}`, 'warning');
+        }
+
+        function openPhoneClientStatement(clientId) {
+            const c = customers.find(x => x.id === clientId);
+            const box = document.getElementById('phoneClientStatementBox');
+            if (!c || !box) return;
+            box.classList.remove('hidden');
+            box.textContent = `كشف حساب: ${c.name} — الرصيد التقديري: 45,000 ر.ي`;
+        }
+
+        function toggleNewClientInput() {
+            const repId = document.getElementById('repSelector').value;
+            const rep = reps.find(r => r.id === repId);
+            if (!rep || !rep.perms.addClient) {
+                showToast('إضافة عميل جديد موقوفة لهذا المندوب من المشرف', 'warning');
+                return;
+            }
+            const input = document.getElementById('newClientInlineInput');
+            if (!input) return;
+            input.classList.toggle('hidden');
+            if (!input.classList.contains('hidden')) {
+                input.focus();
+            } else if (input.value.trim()) {
+                const newId = 'c' + Date.now().toString().slice(-5);
+                customers.push({ id: newId, name: input.value.trim(), zone: rep.zone });
+                input.value = '';
+                renderRepPhone();
+                document.getElementById('phoneClientSelect').value = newId;
+                showToast('تمت إضافة العميل الجديد إلى خط السير', 'success');
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const styles = {
+                success: 'bg-emerald-700 text-white border-emerald-500',
+                warning: 'bg-amber-600 text-white border-amber-400',
+                error: 'bg-red-700 text-white border-red-500',
+                info: 'bg-navy-900 text-white border-slate-600'
+            };
+            const toast = document.createElement('div');
+            toast.className = `px-4 py-3 rounded-2xl border shadow-xl text-xs font-extrabold fade-in ${styles[type] || styles.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.remove();
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
